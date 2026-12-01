@@ -26,6 +26,7 @@ interface SearchableSelectProps {
   emptyText?: string
   disabled?: boolean
   className?: string
+  contentClassName?: string
 }
 
 /** A combobox: the selected value shows on the trigger, and the list is filtered as you type. */
@@ -38,6 +39,7 @@ export function SearchableSelect({
   emptyText = "Nothing found.",
   disabled = false,
   className,
+  contentClassName,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false)
   const selected = options.find((option) => option.value === value)
@@ -60,7 +62,11 @@ export function SearchableSelect({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="z-[100] w-[var(--radix-popover-trigger-width)] max-h-[min(40vh,280px)] overflow-hidden p-0"
+        className={cn(
+          "z-[100] w-[var(--radix-popover-trigger-width)] max-h-[min(40vh,280px)] overflow-hidden p-0",
+          contentClassName
+        )}
+        side="bottom"
         align="start"
         sideOffset={4}
         collisionPadding={8}

@@ -263,7 +263,9 @@ export default function MembersPage() {
     .map((g) => ({ label: g.name, value: g.id }))
 
   const filters = [
-    ...(groupOptions.length > 0 ? [{ key: "groupId", label: t("Group"), options: groupOptions }] : []),
+    ...(groupOptions.length > 0
+      ? [{ key: "groupId", label: t("Group"), options: groupOptions, searchable: true }]
+      : []),
   ]
 
   return (

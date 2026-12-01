@@ -3,6 +3,7 @@ import { Fragment, useMemo, useState } from "react"
 import { ChevronLeft, ChevronRight, Search, SearchX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SearchableSelect } from "@/components/SearchableSelect"
 import {
   Select,
   SelectContent,
@@ -33,6 +34,7 @@ export interface TableFilter {
   key: string
   label: string
   options: { label: string; value: string }[]
+  searchable?: boolean
 }
 
 interface DataTableProps<T> {
@@ -153,25 +155,42 @@ export function DataTable<T>({
                 />
               </div>
             )}
-            {filters.map((f) => (
-              <Select
-                key={f.key}
-                value={filterState[f.key] ?? "all"}
-                onValueChange={(v) => changeFilter(f.key, v)}
-              >
-                <SelectTrigger className="w-full sm:w-40">
-                  <SelectValue placeholder={f.label} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t("All {label}", { label: f.label })}</SelectItem>
-                  {f.options.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ))}
+            {filters.map((f) =>
+              f.searchable ? (
+                <SearchableSelect
+                  key={f.key}
+                  options={[
+                    { value: "all", label: t("All {label}", { label: f.label }) },
+                    ...f.options,
+                  ]}
+                  value={filterState[f.key] ?? "all"}
+                  onChange={(v) => changeFilter(f.key, v)}
+                  placeholder={f.label}
+                  searchPlaceholder={t("Search…")}
+                  emptyText={t("No records found")}
+                  className="w-full sm:w-52"
+                  contentClassName="w-[min(90vw,320px)]"
+                />
+              ) : (
+                <Select
+                  key={f.key}
+                  value={filterState[f.key] ?? "all"}
+                  onValueChange={(v) => changeFilter(f.key, v)}
+                >
+                  <SelectTrigger className="w-full sm:w-40">
+                    <SelectValue placeholder={f.label} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t("All {label}", { label: f.label })}</SelectItem>
+                    {f.options.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )
+            )}
           </div>
         )}
         {toolbar && <div className="flex flex-wrap items-center gap-2">{toolbar}</div>}
