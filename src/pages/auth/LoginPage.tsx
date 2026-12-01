@@ -49,7 +49,7 @@ export default function LoginPage() {
 
     setLoading(true)
     try {
-      const user = await signIn({ identifier, password })
+      const user = await signIn({ identifier, password, rememberMe })
       setPassword("")
       toast.success(t("Logged in successfully"), {
         description: t("Signed in as {name}", { name: user.full_name }),

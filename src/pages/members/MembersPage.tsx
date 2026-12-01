@@ -47,15 +47,15 @@ export default function MembersPage() {
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState("")
   const [searchInput, setSearchInput] = useState("")
-  const [groupName, setGroupName] = useState("")
+  const [groupId, setGroupId] = useState("")
   const [version, setVersion] = useState(0)
 
   const list = useData(
     useCallback(
-      () => getMembers({ page, pageSize: PAGE_SIZE, query, groupName }),
-      [page, query, groupName]
+      () => getMembers({ page, pageSize: PAGE_SIZE, query, groupId }),
+      [page, query, groupId]
     ),
-    [page, query, groupName, version]
+    [page, query, groupId, version]
   )
   const counts = useData(useCallback(() => getMembershipCounts(), []), version)
   const options = useData(
@@ -93,9 +93,9 @@ export default function MembersPage() {
   }, [searchInput])
 
   const changeFilter = (key: string, value: string) => {
-    if (key === "groupName") {
+    if (key === "groupId") {
       setPage(1)
-      setGroupName(value === "all" ? "" : value)
+      setGroupId(value === "all" ? "" : value)
     }
   }
 
@@ -258,14 +258,12 @@ export default function MembersPage() {
   ]
 
   /** Groups from the groups API only. */
-  const groupOptions = [
-    ...(options.data?.groups ?? []).map((g) => g.name),
-  ]
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => ({ label: name, value: name }))
+  const groupOptions = [...(options.data?.groups ?? [])]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((g) => ({ label: g.name, value: g.id }))
 
   const filters = [
-    ...(groupOptions.length > 0 ? [{ key: "groupName", label: t("Group"), options: groupOptions }] : []),
+    ...(groupOptions.length > 0 ? [{ key: "groupId", label: t("Group"), options: groupOptions }] : []),
   ]
 
   return (
@@ -317,7 +315,7 @@ export default function MembersPage() {
             </div>
             <div>
               <p className="text-xs text-muted-foreground">
-                {query || groupName ? t("Members found") : t("Total members")}
+                {query || groupId ? t("Members found") : t("Total members")}
               </p>
               <p className="font-heading text-xl font-semibold">{list.data ? list.data.total : "…"}</p>
             </div>

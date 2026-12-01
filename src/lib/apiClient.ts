@@ -38,17 +38,36 @@ export class ApiError extends Error {
 
 export function getStoredToken(): string | null {
   try {
-    return window.localStorage.getItem(TOKEN_STORAGE_KEY)
+    return (
+      window.sessionStorage.getItem(TOKEN_STORAGE_KEY) ??
+      window.localStorage.getItem(TOKEN_STORAGE_KEY)
+    )
   } catch {
     return null
   }
 }
 
-export function setStoredToken(token: string | null): void {
+/** Returns true when the active token is persisted in localStorage (Remember Me). */
+export function isTokenRemembered(): boolean {
+  try {
+    if (window.sessionStorage.getItem(TOKEN_STORAGE_KEY) !== null) {
+      return false
+    }
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+export function setStoredToken(token: string | null, rememberMe = false): void {
   try {
     if (token) {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, token)
+      const target = rememberMe ? window.localStorage : window.sessionStorage
+      const other = rememberMe ? window.sessionStorage : window.localStorage
+      target.setItem(TOKEN_STORAGE_KEY, token)
+      other.removeItem(TOKEN_STORAGE_KEY)
     } else {
+      window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
       window.localStorage.removeItem(TOKEN_STORAGE_KEY)
     }
   } catch {

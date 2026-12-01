@@ -1,4 +1,4 @@
-import { apiRequest, getStoredToken, setStoredToken, unwrapItem } from "@/lib/apiClient"
+import { apiRequest, getStoredToken, isTokenRemembered, setStoredToken, unwrapItem } from "@/lib/apiClient"
 import { translate } from "@/lib/language"
 import { memoryCache } from "@/lib/cache"
 import type { AuthLoginResponse, UserAccount } from "@/types"
@@ -17,6 +17,7 @@ export interface SignInCredentials {
   /** Phone number or email address — the API accepts either. */
   identifier: string
   password: string
+  rememberMe?: boolean
 }
 
 /** Raised when the credentials are valid but the account may not use the Admin Panel. */
@@ -75,7 +76,9 @@ export function isSignedIn(): boolean {
 
 export function getStoredUser(): UserAccount | null {
   try {
-    const raw = window.localStorage.getItem(USER_STORAGE_KEY)
+    const raw =
+      window.sessionStorage.getItem(USER_STORAGE_KEY) ??
+      window.localStorage.getItem(USER_STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as UserAccount
     return parsed && typeof parsed === "object" && typeof parsed.id === "string" ? parsed : null
@@ -84,11 +87,15 @@ export function getStoredUser(): UserAccount | null {
   }
 }
 
-function setStoredUser(user: UserAccount | null): void {
+function setStoredUser(user: UserAccount | null, rememberMe = false): void {
   try {
     if (user) {
-      window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+      const target = rememberMe ? window.localStorage : window.sessionStorage
+      const other = rememberMe ? window.sessionStorage : window.localStorage
+      target.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+      other.removeItem(USER_STORAGE_KEY)
     } else {
+      window.sessionStorage.removeItem(USER_STORAGE_KEY)
       window.localStorage.removeItem(USER_STORAGE_KEY)
     }
   } catch {
@@ -128,8 +135,9 @@ export async function signIn(credentials: SignInCredentials): Promise<UserAccoun
     throw new Error(translate("The API did not return an account for these credentials."))
   }
 
-  setStoredToken(accessToken)
-  setStoredUser(user)
+  const rememberMe = Boolean(credentials.rememberMe)
+  setStoredToken(accessToken, rememberMe)
+  setStoredUser(user, rememberMe)
   return user
 }
 
@@ -152,6 +160,6 @@ export async function getSignedInUser(): Promise<UserAccount> {
   if (!user || typeof user.id !== "string") {
     throw new Error(translate("The API did not return an account for this session."))
   }
-  setStoredUser(user)
+  setStoredUser(user, isTokenRemembered())
   return user
 }

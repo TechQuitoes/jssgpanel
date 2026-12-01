@@ -12,7 +12,7 @@ interface AuthContextValue {
   user: UserAccount | null
   status: AuthStatus
   isAdmin: boolean
-  signIn: (credentials: { identifier: string; password: string }) => Promise<UserAccount>
+  signIn: (credentials: { identifier: string; password: string; rememberMe?: boolean }) => Promise<UserAccount>
   signOut: () => void
 }
 
@@ -77,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
   }, [])
 
-  const signIn = useCallback(async (credentials: { identifier: string; password: string }) => {
+  const signIn = useCallback(async (credentials: { identifier: string; password: string; rememberMe?: boolean }) => {
     const account = await signInAsAdmin(credentials)
     if (mounted.current) {
       setUser(account)
