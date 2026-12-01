@@ -73,7 +73,7 @@ export function SearchableSelect({
       >
         <Command className="overflow-hidden">
           <CommandInput placeholder={searchPlaceholder} />
-          <CommandList className="max-h-[min(40vh,240px)] overflow-y-auto overflow-x-hidden">
+          <CommandList className="visible-scrollbar max-h-[min(40vh,240px)] overflow-y-auto overflow-x-hidden">
             <CommandEmpty>{emptyText}</CommandEmpty>
             <CommandGroup>
               {options.map((option) => (
