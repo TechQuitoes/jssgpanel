@@ -27,12 +27,17 @@ import {
   getRecentDashboardActivities,
 } from "@/services/api/dashboard"
 import { approveGuest, deleteGuest, getGuests } from "@/services/api/guests"
+import { getMembers, removeMember, setMemberStatus } from "@/services/api/members"
 import { useData } from "@/lib/useData"
 import { getErrorMessage } from "@/lib/apiClient"
 import { initials } from "@/lib/format"
 import DashboardBanner from "@/components/DashboardBanner"
 import { LotusIcon } from "@/components/LotusIcon"
-import type { DashboardActivity, GuestRecord } from "@/types"
+import {
+  PendingApprovalsDialog,
+  type ApprovalTabMode,
+} from "./PendingApprovalsDialog"
+import type { DashboardActivity, GuestRecord, MemberRecord } from "@/types"
 
 // Fallback recent activities matching the 4 categories
 const DEFAULT_ACTIVITIES: DashboardActivity[] = [
@@ -101,17 +106,34 @@ const ACTIVITY_CONFIG: Record<
   },
 }
 
+const PREVIEW_LIMIT = 5
+
 export default function DashboardPage() {
   const stats = useData(useCallback(() => getDashboardStats(), []))
   const activities = useData(useCallback(() => getRecentDashboardActivities(), []))
+
+  // Pending Approvals Card State (Guest + Member tabs)
+  const [activeApprovalTab, setActiveApprovalTab] = useState<ApprovalTabMode>("guest")
+  const [seeMoreOpen, setSeeMoreOpen] = useState(false)
 
   // Pending Guest Approvals State
   const [pendingGuests, setPendingGuests] = useState<GuestRecord[]>([])
   const [pendingCount, setPendingCount] = useState<number | null>(null)
   const [guestLoading, setGuestLoading] = useState(true)
   const [guestError, setGuestError] = useState<string | null>(null)
+
+  // Pending Member Approvals State
+  const [pendingMembers, setPendingMembers] = useState<MemberRecord[]>([])
+  const [pendingMemberCount, setPendingMemberCount] = useState<number | null>(null)
+  const [memberLoading, setMemberLoading] = useState(true)
+  const [memberError, setMemberError] = useState<string | null>(null)
+
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null)
-  const [deletingGuest, setDeletingGuest] = useState<GuestRecord | null>(null)
+  const [deletingTarget, setDeletingTarget] = useState<{
+    mode: ApprovalTabMode
+    id: string
+    name: string
+  } | null>(null)
 
   const loadPendingGuests = useCallback(async () => {
     setGuestLoading(true)
@@ -132,38 +154,69 @@ export default function DashboardPage() {
     }
   }, [])
 
+  const loadPendingMembers = useCallback(async () => {
+    setMemberLoading(true)
+    setMemberError(null)
+    try {
+      const res = await getMembers({ status: "PENDING", pageSize: 50 })
+      const filtered = (res.members || []).filter(
+        (m) => m.membership_status?.toUpperCase() === "PENDING"
+      )
+      setPendingMembers(filtered)
+      setPendingMemberCount(res.total ?? filtered.length)
+    } catch (err) {
+      console.warn("Failed to load pending members:", err)
+      setMemberError(getErrorMessage(err, "Failed to load pending member approvals."))
+    } finally {
+      setMemberLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     loadPendingGuests()
-  }, [loadPendingGuests])
+    loadPendingMembers()
+  }, [loadPendingGuests, loadPendingMembers])
 
-  const handleApprove = async (guest: GuestRecord) => {
-    setActionLoadingId(guest.id)
+  const handleApproveItem = async (mode: ApprovalTabMode, id: string, name: string) => {
+    setActionLoadingId(id)
     try {
-      await approveGuest(guest.id, { status: "APPROVED" })
-      toast.success(`Guest "${guest.full_name}" approved successfully`)
-      await loadPendingGuests()
+      if (mode === "guest") {
+        await approveGuest(id, { status: "APPROVED" })
+        toast.success(`Guest "${name}" approved successfully`)
+        await loadPendingGuests()
+      } else {
+        await setMemberStatus(id, "APPROVED")
+        toast.success(`Member "${name}" approved successfully`)
+        await loadPendingMembers()
+      }
       stats.reload()
     } catch (err) {
-      toast.error(getErrorMessage(err, "Failed to approve guest."))
+      toast.error(getErrorMessage(err, `Failed to approve ${mode}.`))
     } finally {
       setActionLoadingId(null)
     }
   }
 
   const handleDelete = async () => {
-    if (!deletingGuest) return
-    const target = deletingGuest
-    setActionLoadingId(target.id)
+    if (!deletingTarget) return
+    const { mode, id, name } = deletingTarget
+    setActionLoadingId(id)
     try {
-      await deleteGuest(target.id)
-      toast.success(`Guest "${target.full_name}" deleted successfully`)
-      await loadPendingGuests()
+      if (mode === "guest") {
+        await deleteGuest(id)
+        toast.success(`Guest "${name}" deleted successfully`)
+        await loadPendingGuests()
+      } else {
+        await removeMember(id)
+        toast.success(`Member "${name}" deleted successfully`)
+        await loadPendingMembers()
+      }
       stats.reload()
     } catch (err) {
-      toast.error(getErrorMessage(err, "Failed to delete guest."))
+      toast.error(getErrorMessage(err, `Failed to delete ${mode}.`))
     } finally {
       setActionLoadingId(null)
-      setDeletingGuest(null)
+      setDeletingTarget(null)
     }
   }
 
@@ -173,6 +226,28 @@ export default function DashboardPage() {
       : activities.loading
         ? []
         : DEFAULT_ACTIVITIES
+
+  const isGuestTab = activeApprovalTab === "guest"
+  const activeLoading = isGuestTab ? guestLoading : memberLoading
+  const activeError = isGuestTab ? guestError : memberError
+  const activeReload = isGuestTab ? loadPendingGuests : loadPendingMembers
+  const activeTotal = isGuestTab
+    ? (pendingCount ?? pendingGuests.length)
+    : (pendingMemberCount ?? pendingMembers.length)
+  const activeRows = isGuestTab
+    ? pendingGuests.map((g) => ({
+        id: g.id,
+        fullName: g.full_name,
+        subtitle: g.email || null,
+        phone: g.phone_number || null,
+      }))
+    : pendingMembers.map((m) => ({
+        id: m.id,
+        fullName: m.full_name,
+        subtitle: m.email || m.social_group_name || null,
+        phone: m.phone_number || m.contact_phone || null,
+      }))
+  const previewRows = activeRows.slice(0, PREVIEW_LIMIT)
 
   return (
     <div className="space-y-6">
@@ -243,48 +318,94 @@ export default function DashboardPage() {
         />
       </section>
 
-      {/* Main Grid: Left Column (Pending Guest Approvals) + Right Column (Activities & Quick Links) */}
+      {/* Main Grid: Left Column (Pending Approvals) + Right Column (Activities & Quick Links) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column: Pending Guest Approvals Table (7 of 12 cols) */}
+        {/* Left Column: Pending Approvals Table with Guest & Member Tabs (7 of 12 cols) */}
         <div className="lg:col-span-7">
           <div className="rounded-2xl border border-[#E8DFD1] bg-white p-5 sm:p-6 shadow-[0_2px_10px_rgba(43,30,22,0.03)] h-full flex flex-col justify-between">
             <div>
-              {/* Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-[#F0EAE1]">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="font-serif-display text-base font-bold tracking-tight text-[#2B1E16]">
-                    Pending Guest Approvals
-                  </h2>
-                  {pendingCount !== null && pendingCount > 0 && (
-                    <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 border border-amber-200">
-                      {pendingCount}
+              {/* Header with Tabs */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#F0EAE1]">
+                <div className="flex flex-wrap items-center gap-1.5" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isGuestTab}
+                    onClick={() => setActiveApprovalTab("guest")}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      isGuestTab
+                        ? "bg-[#2B1E16] text-white shadow-2xs"
+                        : "bg-[#FAF8F5] text-[#7C6C5E] hover:bg-[#F2ECE0] hover:text-[#2B1E16] border border-[#E8DFD1]"
+                    }`}
+                  >
+                    <span className="font-serif-display tracking-tight">
+                      Pending Guest Approvals
                     </span>
-                  )}
+                    {pendingCount !== null && pendingCount > 0 && (
+                      <span
+                        className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                          isGuestTab
+                            ? "bg-amber-200 text-[#2B1E16]"
+                            : "bg-amber-100 text-amber-900 border border-amber-200"
+                        }`}
+                      >
+                        {pendingCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!isGuestTab}
+                    onClick={() => setActiveApprovalTab("member")}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      !isGuestTab
+                        ? "bg-[#2B1E16] text-white shadow-2xs"
+                        : "bg-[#FAF8F5] text-[#7C6C5E] hover:bg-[#F2ECE0] hover:text-[#2B1E16] border border-[#E8DFD1]"
+                    }`}
+                  >
+                    <span className="font-serif-display tracking-tight">
+                      Pending Member Approvals
+                    </span>
+                    {pendingMemberCount !== null && pendingMemberCount > 0 && (
+                      <span
+                        className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                          !isGuestTab
+                            ? "bg-amber-200 text-[#2B1E16]"
+                            : "bg-amber-100 text-amber-900 border border-amber-200"
+                        }`}
+                      >
+                        {pendingMemberCount}
+                      </span>
+                    )}
+                  </button>
                 </div>
+
                 <button
                   type="button"
-                  onClick={() => loadPendingGuests()}
-                  disabled={guestLoading}
-                  title="Refresh pending guests"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8DFD1] bg-[#FAF8F5] px-2.5 py-1 text-xs font-semibold text-[#8C6D46] hover:bg-[#F2ECE0] hover:text-[#3D2B1F] disabled:opacity-50 transition-colors"
+                  onClick={() => activeReload()}
+                  disabled={activeLoading}
+                  title={isGuestTab ? "Refresh pending guests" : "Refresh pending members"}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8DFD1] bg-[#FAF8F5] px-2.5 py-1 text-xs font-semibold text-[#8C6D46] hover:bg-[#F2ECE0] hover:text-[#3D2B1F] disabled:opacity-50 transition-colors cursor-pointer"
                 >
-                  <RefreshCw className={`size-3.5 ${guestLoading ? "animate-spin" : ""}`} />
+                  <RefreshCw className={`size-3.5 ${activeLoading ? "animate-spin" : ""}`} />
                   <span>Refresh</span>
                 </button>
               </div>
 
-              {/* Error banner if guestError */}
-              {guestError && (
+              {/* Error banner */}
+              {activeError && (
                 <div className="my-3 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
                   <div className="flex items-center gap-2">
                     <AlertCircle className="size-4 shrink-0 text-rose-600" />
-                    <span>{guestError}</span>
+                    <span>{activeError}</span>
                   </div>
                   <Button
                     size="xs"
                     variant="outline"
                     className="border-rose-300 text-rose-800 hover:bg-rose-100 shrink-0"
-                    onClick={() => loadPendingGuests()}
+                    onClick={() => activeReload()}
                   >
                     Retry
                   </Button>
@@ -296,14 +417,14 @@ export default function DashboardPage() {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#F2ECE3] text-[11px] font-semibold text-[#8C7A6B] uppercase tracking-wider">
-                      <th className="py-3 px-2">Guest Name</th>
+                      <th className="py-3 px-2">{isGuestTab ? "Guest Name" : "Member Name"}</th>
                       <th className="py-3 px-2">Mobile</th>
                       <th className="py-3 px-2">Status</th>
                       <th className="py-3 px-2 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F6F1EA]">
-                    {guestLoading ? (
+                    {activeLoading ? (
                       Array.from({ length: 4 }).map((_, i) => (
                         <tr key={i} className="animate-pulse">
                           <td className="py-3.5 px-2">
@@ -325,26 +446,28 @@ export default function DashboardPage() {
                           </td>
                         </tr>
                       ))
-                    ) : pendingGuests.length > 0 ? (
-                      pendingGuests.map((guest) => {
-                        const isActionBusy = actionLoadingId === guest.id
+                    ) : previewRows.length > 0 ? (
+                      previewRows.map((row) => {
+                        const isActionBusy = actionLoadingId === row.id
                         return (
-                          <tr key={guest.id} className="transition-colors hover:bg-[#FAF8F5]">
+                          <tr key={row.id} className="transition-colors hover:bg-[#FAF8F5]">
                             <td className="py-3.5 px-2 font-medium text-[#2B1E16] whitespace-nowrap">
                               <div className="flex items-center gap-2.5">
                                 <Avatar className="size-7 text-[11px] font-semibold bg-[#FAF6EE] text-[#8C6D46] border border-[#E8DFD1]">
-                                  <AvatarFallback>{initials(guest.full_name || "G")}</AvatarFallback>
+                                  <AvatarFallback>
+                                    {initials(row.fullName || (isGuestTab ? "G" : "M"))}
+                                  </AvatarFallback>
                                 </Avatar>
                                 <div className="min-w-0">
-                                  <p className="font-medium text-[#2B1E16] truncate">{guest.full_name}</p>
-                                  {guest.email && (
-                                    <p className="text-[11px] text-[#8C7A6B] truncate">{guest.email}</p>
+                                  <p className="font-medium text-[#2B1E16] truncate">{row.fullName}</p>
+                                  {row.subtitle && (
+                                    <p className="text-[11px] text-[#8C7A6B] truncate">{row.subtitle}</p>
                                   )}
                                 </div>
                               </div>
                             </td>
                             <td className="py-3.5 px-2 text-[#7C6C5E] whitespace-nowrap font-mono text-xs">
-                              {guest.phone_number || "—"}
+                              {row.phone || "—"}
                             </td>
                             <td className="py-3.5 px-2 whitespace-nowrap">
                               <StatusBadge status="pending" />
@@ -355,7 +478,9 @@ export default function DashboardPage() {
                                   variant="outline"
                                   size="xs"
                                   disabled={isActionBusy}
-                                  onClick={() => handleApprove(guest)}
+                                  onClick={() =>
+                                    handleApproveItem(activeApprovalTab, row.id, row.fullName)
+                                  }
                                   className="h-7 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 cursor-pointer"
                                 >
                                   <Check className="size-3 mr-1 text-emerald-700" />
@@ -365,7 +490,13 @@ export default function DashboardPage() {
                                   variant="ghost"
                                   size="xs"
                                   disabled={isActionBusy}
-                                  onClick={() => setDeletingGuest(guest)}
+                                  onClick={() =>
+                                    setDeletingTarget({
+                                      mode: activeApprovalTab,
+                                      id: row.id,
+                                      name: row.fullName,
+                                    })
+                                  }
                                   className="h-7 text-rose-600 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
                                 >
                                   <Trash2 className="size-3 mr-1" />
@@ -379,13 +510,34 @@ export default function DashboardPage() {
                     ) : (
                       <tr>
                         <td colSpan={4} className="py-10 text-center text-xs text-[#8C7A6B]">
-                          No pending guest approvals
+                          {isGuestTab
+                            ? "No pending guest approvals"
+                            : "No pending member approvals"}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
+            </div>
+
+            {/* Footer with Tab-Specific See More */}
+            <div className="mt-4 pt-3 border-t border-[#F0EAE1] flex items-center justify-between text-xs">
+              <span className="text-[#8C7A6B]">
+                {activeLoading
+                  ? "Loading..."
+                  : `Showing ${previewRows.length} of ${activeTotal} ${
+                      isGuestTab ? "pending guests" : "pending members"
+                    }`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSeeMoreOpen(true)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C6D46] hover:text-[#3D2B1F] hover:underline cursor-pointer"
+              >
+                <span>See more</span>
+                <ArrowRight className="size-3.5" />
+              </button>
             </div>
           </div>
         </div>
@@ -508,15 +660,28 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Confirmation Dialog for Delete Guest */}
+      {/* Full List Modal for Active Tab (Guest or Member) */}
+      <PendingApprovalsDialog
+        open={seeMoreOpen}
+        onOpenChange={setSeeMoreOpen}
+        mode={activeApprovalTab}
+        onChanged={() => {
+          activeReload()
+          stats.reload()
+        }}
+      />
+
+      {/* Confirmation Dialog for Delete Guest or Member */}
       <ConfirmDialog
-        open={Boolean(deletingGuest)}
-        onOpenChange={(open) => !open && setDeletingGuest(null)}
-        title="Delete Guest"
-        description={`Are you sure you want to delete ${deletingGuest?.full_name || "this guest"}? This action cannot be undone.`}
+        open={Boolean(deletingTarget)}
+        onOpenChange={(open) => !open && setDeletingTarget(null)}
+        title={deletingTarget?.mode === "member" ? "Delete Member" : "Delete Guest"}
+        description={`Are you sure you want to delete ${
+          deletingTarget?.name || (deletingTarget?.mode === "member" ? "this member" : "this guest")
+        }? This action cannot be undone.`}
         confirmLabel="Delete"
         variant="destructive"
-        loading={actionLoadingId === deletingGuest?.id}
+        loading={actionLoadingId === deletingTarget?.id}
         onConfirm={handleDelete}
       />
     </div>
