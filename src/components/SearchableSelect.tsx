@@ -55,7 +55,10 @@ export function SearchableSelect({
           disabled={disabled}
           className={cn("w-full justify-between font-normal", className)}
         >
-          <span className={cn("truncate", !selected && "text-muted-foreground")}>
+          <span
+            title={selected?.label}
+            className={cn("truncate", !selected && "text-muted-foreground")}
+          >
             {selected?.label ?? placeholder}
           </span>
           <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
@@ -87,11 +90,11 @@ export function SearchableSelect({
                 >
                   <Check
                     className={cn(
-                      "mr-2 size-4",
+                      "mr-2 size-4 shrink-0",
                       option.value === value ? "opacity-100" : "opacity-0"
                     )}
                   />
-                  <span className="truncate">{option.label}</span>
+                  <span className="whitespace-normal break-words leading-snug">{option.label}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

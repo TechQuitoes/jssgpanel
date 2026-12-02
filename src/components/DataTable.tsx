@@ -168,8 +168,8 @@ export function DataTable<T>({
                   placeholder={f.label}
                   searchPlaceholder={t("Search…")}
                   emptyText={t("No records found")}
-                  className="w-full sm:w-52"
-                  contentClassName="w-[min(90vw,320px)]"
+                  className="w-full sm:w-64"
+                  contentClassName="w-auto min-w-[var(--radix-popover-trigger-width)] max-w-[min(90vw,480px)]"
                 />
               ) : (
                 <Select
