@@ -50,38 +50,44 @@ export function useData<T>(
 
   const cacheKey = explicitKey || deriveCacheKey(loader, reloadKey)
 
-  // Initialize data and loading synchronously from cache.
-  // This delivers TRUE 0 ms instant rendering when navigating between tabs!
-  const [data, setData] = useState<T | null>(() => {
-    if (skipCache) return initialData ?? null
-    const cached = memoryCache.get<T>(cacheKey, staleTime)
-    if (cached) return cached.data
-    return initialData ?? null
+  // Initialize state synchronously from cache.
+  // Also derive from cache when cacheKey changes (e.g. pagination) for 0 ms transitions.
+  const [state, setState] = useState<{
+    cacheKey: string
+    data: T | null
+    loading: boolean
+    error: Error | null
+  }>(() => {
+    const cached = skipCache ? null : memoryCache.get<T>(cacheKey, staleTime)
+    return {
+      cacheKey,
+      data: cached ? cached.data : (initialData ?? null),
+      loading: !cached,
+      error: null,
+    }
   })
 
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (skipCache) return true
-    const cached = memoryCache.get<T>(cacheKey, staleTime)
-    // If cached data exists (even if stale), we DO NOT block the UI with a skeleton/spinner.
-    // Stale-While-Revalidate: render cached content immediately and revalidate silently.
-    if (cached) return false
-    return true
-  })
-
-  const [error, setError] = useState<Error | null>(null)
   const [version, setVersion] = useState(0)
 
   const activeRef = useRef(true)
+  const currentKeyRef = useRef(cacheKey)
   const loaderRef = useRef(loader)
+  const initialDataRef = useRef(initialData)
 
   useEffect(() => {
     loaderRef.current = loader
+    initialDataRef.current = initialData
   })
 
   const executeFetch = useCallback(
     async (isBackground = false) => {
-      if (!isBackground) {
-        setLoading(true)
+      if (!isBackground && currentKeyRef.current === cacheKey) {
+        setState((prev) => ({
+          cacheKey,
+          data: prev.cacheKey === cacheKey ? prev.data : (initialDataRef.current ?? null),
+          loading: true,
+          error: null,
+        }))
       }
 
       try {
@@ -93,22 +99,29 @@ export function useData<T>(
         }
 
         const freshData = await promise
+        memoryCache.set(cacheKey, freshData)
 
-        if (activeRef.current) {
-          memoryCache.set(cacheKey, freshData)
-          setData(freshData)
-          setError(null)
-          setLoading(false)
+        if (activeRef.current && currentKeyRef.current === cacheKey) {
+          setState({
+            cacheKey,
+            data: freshData,
+            loading: false,
+            error: null,
+          })
         }
         return freshData
       } catch (e: unknown) {
-        if (activeRef.current) {
+        if (activeRef.current && currentKeyRef.current === cacheKey) {
           const err =
             e instanceof Error
               ? e
               : new Error(translate("Something went wrong while loading data."))
-          setError(err)
-          setLoading(false)
+          setState((prev) => ({
+            cacheKey,
+            data: prev.cacheKey === cacheKey ? prev.data : (initialDataRef.current ?? null),
+            loading: false,
+            error: err,
+          }))
         }
         throw e
       }
@@ -118,6 +131,7 @@ export function useData<T>(
 
   useEffect(() => {
     activeRef.current = true
+    currentKeyRef.current = cacheKey
 
     const cached = skipCache ? null : memoryCache.get<T>(cacheKey, staleTime)
 
@@ -138,9 +152,12 @@ export function useData<T>(
     // Subscribe to any cache update for this key (e.g. from background refresh or other tabs)
     const unsubscribe = memoryCache.subscribe((updatedKey, updatedData) => {
       if (updatedKey === cacheKey && activeRef.current) {
-        setData(updatedData as T)
-        setError(null)
-        setLoading(false)
+        setState({
+          cacheKey,
+          data: updatedData as T,
+          loading: false,
+          error: null,
+        })
       }
     })
 
@@ -157,5 +174,15 @@ export function useData<T>(
     return executeFetch(false)
   }, [cacheKey, executeFetch])
 
-  return { data, loading, error, reload }
+  if (state.cacheKey !== cacheKey) {
+    const cached = skipCache ? null : memoryCache.get<T>(cacheKey, staleTime)
+    return {
+      data: cached ? cached.data : (initialData ?? null),
+      loading: !cached,
+      error: null,
+      reload,
+    }
+  }
+
+  return { data: state.data, loading: state.loading, error: state.error, reload }
 }
