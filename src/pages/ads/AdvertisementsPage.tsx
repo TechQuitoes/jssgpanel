@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import {
   Calendar,
@@ -39,6 +40,7 @@ import {
   approveAdvertisement,
   getAdvertisementCounts,
   getAdvertisements,
+  getGuestAdPayments,
   removeAd,
   updateAdvertisement,
 } from "@/services/api/ads"
@@ -49,6 +51,7 @@ import { AdvertisementPricingSettingsDialog } from "./AdvertisementPricingSettin
 import { AdvertisementInvoiceModal } from "./AdvertisementInvoiceModal"
 import { RenewAdvertisementDialog } from "./RenewAdvertisementDialog"
 import { AdPaymentDialog } from "./AdPaymentDialog"
+import { GuestAdvertisementsTab } from "./GuestAdvertisementsTab"
 
 const PAGE_SIZE = 20
 
@@ -105,6 +108,11 @@ function SummaryMini({ icon, label, value, tone }: SummaryMiniProps) {
 export default function AdvertisementsPage() {
   const { user } = useAuth()
   const canManagePricing = isSuperAdminRole(user)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = searchParams.get("tab") === "guest" && canManagePricing ? "guest" : "group"
+  const [activeTab, setActiveTab] = useState<"group" | "guest">(requestedTab)
+  const [guestPendingCount, setGuestPendingCount] = useState(0)
+
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState("")
   const [query, setQuery] = useState("")
@@ -112,6 +120,28 @@ export default function AdvertisementsPage() {
   const [selectedStatus, setSelectedStatus] = useState("")
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState("")
   const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "guest" && canManagePricing) {
+      setActiveTab("guest")
+    }
+  }, [searchParams, canManagePricing])
+
+  const handleTabChange = (next: "group" | "guest") => {
+    setActiveTab(next)
+    if (next === "guest") {
+      setSearchParams({ tab: "guest" }, { replace: true })
+    } else {
+      setSearchParams({}, { replace: true })
+    }
+  }
+
+  useEffect(() => {
+    if (!canManagePricing) return
+    getGuestAdPayments({ page: 1, page_size: 1 })
+      .then((res) => setGuestPendingCount(res.summary?.pending_approval ?? 0))
+      .catch(() => {})
+  }, [canManagePricing, version])
 
   // Dialog states
   const [dialog, setDialog] = useState<{ open: boolean; editing: Advertisement | null }>({
@@ -140,7 +170,7 @@ export default function AdvertisementsPage() {
   // Fetch groups for filter
   const groups = useData(useCallback(() => getGroupOptions().catch(() => [] as GroupOption[]), []), version)
 
-  // Fetch advertisements
+  // Fetch advertisements (Group / Existing Ads only so Guest Ads live in their own tab)
   const adsData = useData(
     useCallback(
       () =>
@@ -149,14 +179,15 @@ export default function AdvertisementsPage() {
           page_size: PAGE_SIZE,
           group_id: selectedGroup || undefined,
           status: selectedStatus || undefined,
+          advertiser_type: "GROUP",
         }),
       [page, selectedGroup, selectedStatus]
     ),
     [page, selectedGroup, selectedStatus, version]
   )
 
-  // Fetch summary counts
-  const counts = useData(useCallback(() => getAdvertisementCounts(), []), version)
+  // Fetch summary counts for Group Advertisements
+  const counts = useData(useCallback(() => getAdvertisementCounts("GROUP"), []), version)
 
   // Local state for smooth, flicker-free in-place updates (optimistic UI)
   const [items, setItems] = useState<Advertisement[]>([])
@@ -540,29 +571,57 @@ export default function AdvertisementsPage() {
       {/* Page Header */}
       <PageHeader
         title="Advertisement Management"
-        description="Create and manage advertisement campaigns, group banners, and sponsorships."
+        description="Create and manage advertisement campaigns, group banners, and guest ad payments."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {canManagePricing && (
-              <Button
-                type="button"
-                variant="outline"
-                className="gap-1.5"
-                onClick={() => setPricingOpen(true)}
-              >
-                <Settings className="size-4" />
-                Settings
+          activeTab === "group" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {canManagePricing && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-1.5"
+                  onClick={() => setPricingOpen(true)}
+                >
+                  <Settings className="size-4" />
+                  Settings
+                </Button>
+              )}
+              <Button onClick={openCreate} className="gap-1.5">
+                <Plus className="size-4" />
+                Subscribe Advertisement
               </Button>
-            )}
-            <Button onClick={openCreate} className="gap-1.5">
-              <Plus className="size-4" />
-              Subscribe Advertisement
-            </Button>
-          </div>
+            </div>
+          ) : null
         }
       />
 
-      {/* Summary Mini Cards Row matching other management pages */}
+      {canManagePricing && (
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => handleTabChange(val as "group" | "guest")}
+          className="w-full"
+        >
+          <TabsList className="inline-flex h-10 bg-muted/70 p-1 rounded-xl border border-border/70">
+            <TabsTrigger value="group" className="rounded-lg px-4 text-xs font-semibold">
+              Group Advertisements
+            </TabsTrigger>
+            <TabsTrigger value="guest" className="rounded-lg px-4 text-xs font-semibold gap-2">
+              <span>Guest Adv & Payments</span>
+              {guestPendingCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
+                  {guestPendingCount}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+
+      {activeTab === "guest" && canManagePricing ? (
+        <GuestAdvertisementsTab onPendingCountChange={setGuestPendingCount} />
+      ) : (
+        <>
+          {/* Summary Mini Cards Row matching other management pages */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <SummaryMini
           icon={<Megaphone className="size-4" />}
@@ -808,6 +867,8 @@ export default function AdvertisementsPage() {
             setPaymentAd(null)
           }}
         />
+      )}
+        </>
       )}
     </div>
   )

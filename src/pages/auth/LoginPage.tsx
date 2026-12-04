@@ -72,29 +72,27 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative w-full rounded-2xl border border-[#EFE8DC] bg-white p-7 sm:p-8 shadow-[0_8px_30px_rgba(43,30,22,0.05)]">
-      {/* Hand Icon at top of Card */}
-      <div className="flex justify-center mb-2">
-        <img
-          src="/hand_icon.png"
-          alt="Ahimsa Hand"
-          className="h-10 w-auto object-contain select-none"
-        />
-      </div>
-
-      {/* Card Header text */}
-      <div className="text-center mb-5">
-        <h2 className="font-serif-display text-2xl font-bold tracking-tight text-[#2B1E16]">
-          {t("Welcome Back")}
-        </h2>
-        <p className="mt-1 text-xs text-[#8C7C6D]">
+    <div className="relative w-full rounded-2xl border border-[#EFE8DC] bg-white p-4 sm:p-6 lg:p-8 shadow-[0_8px_30px_rgba(43,30,22,0.05)]">
+      {/* Card Header: Hand Icon + Jai Jinendra (inline on mobile, stacked on desktop) */}
+      <div className="text-center mb-3 lg:mb-5">
+        <div className="flex flex-row lg:flex-col items-center justify-center gap-2 lg:gap-0">
+          <img
+            src="/hand_icon.png"
+            alt="Ahimsa Hand"
+            className="h-7 lg:h-10 lg:mb-2 w-auto object-contain select-none"
+          />
+          <h2 className="font-serif-display text-xl lg:text-2xl font-bold tracking-tight text-[#2B1E16]">
+            {t("Jai Jinendra")}
+          </h2>
+        </div>
+        <p className="mt-1 text-[11px] lg:text-xs text-[#8C7C6D]">
           {t("Sign in to access the JSSG Jain Community Admin Panel")}
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-2.5 lg:space-y-4">
         {/* Phone number or email input */}
-        <div className="space-y-1.5">
+        <div className="space-y-1 lg:space-y-1.5">
           <Label htmlFor="identifier" className="text-xs font-semibold text-[#2B1E16]">
             {t("Phone number or email")} <span className="text-red-500">*</span>
           </Label>
@@ -115,7 +113,7 @@ export default function LoginPage() {
                 setIdentifier(e.target.value)
                 if (errors.identifier) setErrors((prev) => ({ ...prev, identifier: undefined }))
               }}
-              className="h-10 pl-9 rounded-lg border-[#E5DDD0] bg-white text-xs placeholder:text-[#B5A899] focus-visible:border-[#8C6D46] focus-visible:ring-1 focus-visible:ring-[#8C6D46]"
+              className="h-9 lg:h-10 pl-9 rounded-lg border-[#E5DDD0] bg-white text-xs placeholder:text-[#B5A899] focus-visible:border-[#8C6D46] focus-visible:ring-1 focus-visible:ring-[#8C6D46]"
               aria-invalid={!!errors.identifier}
             />
           </div>
@@ -127,7 +125,7 @@ export default function LoginPage() {
         </div>
 
         {/* Password input */}
-        <div className="space-y-1.5">
+        <div className="space-y-1 lg:space-y-1.5">
           <Label htmlFor="password" className="text-xs font-semibold text-[#2B1E16]">
             {t("Password")} <span className="text-red-500">*</span>
           </Label>
@@ -143,7 +141,7 @@ export default function LoginPage() {
                 setPassword(e.target.value)
                 if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }))
               }}
-              className="h-10 pl-9 pr-9 rounded-lg border-[#E5DDD0] bg-white text-xs placeholder:text-[#B5A899] focus-visible:border-[#8C6D46] focus-visible:ring-1 focus-visible:ring-[#8C6D46]"
+              className="h-9 lg:h-10 pl-9 pr-9 rounded-lg border-[#E5DDD0] bg-white text-xs placeholder:text-[#B5A899] focus-visible:border-[#8C6D46] focus-visible:ring-1 focus-visible:ring-[#8C6D46]"
               aria-invalid={!!errors.password}
             />
             <button
@@ -163,7 +161,7 @@ export default function LoginPage() {
         </div>
 
         {/* Remember me & Forgot password */}
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex items-center justify-between pt-0 lg:pt-1">
           <div className="flex items-center gap-2">
             <Checkbox
               id="remember"
@@ -192,7 +190,7 @@ export default function LoginPage() {
         <Button
           type="submit"
           size="lg"
-          className="w-full h-10 mt-3 rounded-lg bg-[#422E22] text-white hover:bg-[#2D1F17] shadow-sm shadow-[#422E22]/20 font-medium transition-all"
+          className="w-full h-9 lg:h-10 mt-1.5 lg:mt-3 rounded-lg bg-[#422E22] text-white hover:bg-[#2D1F17] shadow-sm shadow-[#422E22]/20 font-medium transition-all"
           disabled={loading}
         >
           <span>{loading ? t("Logging in...") : t("Log In")}</span>
@@ -200,7 +198,7 @@ export default function LoginPage() {
         </Button>
 
         {/* Don't have an account? */}
-        <p className="pt-2 text-center text-xs text-[#8C7C6D]">
+        <p className="pt-0.5 lg:pt-2 text-center text-xs text-[#8C7C6D]">
           {t("Don't have an account?")}{" "}
           <Link
             to="/signup"
@@ -211,17 +209,17 @@ export default function LoginPage() {
         </p>
 
         {/* Lotus Divider with Horizontal Accents (matches screenshot) */}
-        <div className="pt-4 flex items-center justify-center gap-3 text-[#C5A059]">
+        <div className="pt-1.5 lg:pt-4 flex items-center justify-center gap-3 text-[#C5A059]">
           <span className="h-px w-10 bg-[#C5A059]/40" />
           <LotusIcon className="size-4 text-[#C5A059]" />
           <span className="h-px w-10 bg-[#C5A059]/40" />
         </div>
 
         {/* Download JSSG Community App Card */}
-        <div className="mt-3 rounded-2xl border border-[#EFE5D5] bg-[#FAF5EC]/90 p-3.5 sm:p-4 shadow-[0_2px_8px_rgba(43,30,22,0.03)]">
-          <div className="flex items-center gap-3.5">
+        <div className="mt-1.5 lg:mt-3 rounded-xl lg:rounded-2xl border border-[#EFE5D5] bg-[#FAF5EC]/90 p-2.5 sm:p-3 lg:p-4 shadow-[0_2px_8px_rgba(43,30,22,0.03)]">
+          <div className="flex items-center gap-2.5 lg:gap-3.5">
             {/* Phone Mockup Graphic */}
-            <div className="relative shrink-0 flex items-center justify-center w-[52px] h-[76px] rounded-[14px] border-2 border-[#5A1C29] bg-white shadow-xs">
+            <div className="relative shrink-0 flex items-center justify-center w-[42px] h-[62px] lg:w-[52px] lg:h-[76px] rounded-[11px] lg:rounded-[14px] border-2 border-[#5A1C29] bg-white shadow-xs">
               {/* Speaker / Notch bar */}
               <div className="absolute top-1 left-1/2 -translate-x-1/2 w-3.5 h-[2px] rounded-full bg-[#5A1C29]/30" />
 
@@ -229,11 +227,11 @@ export default function LoginPage() {
               <img
                 src="/hand_icon.png"
                 alt="JSSG App"
-                className="size-6 object-contain"
+                className="size-5 lg:size-6 object-contain"
               />
 
               {/* Download Circle Badge at bottom right */}
-              <div className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-[#5A1C29] text-white shadow-sm ring-2 ring-[#FAF5EC]">
+              <div className="absolute -bottom-1 -right-1 flex size-4 lg:size-5 items-center justify-center rounded-full bg-[#5A1C29] text-white shadow-sm ring-2 ring-[#FAF5EC]">
                 <Download className="size-2.5 stroke-[2.5]" />
               </div>
             </div>
@@ -249,7 +247,7 @@ export default function LoginPage() {
               <a
                 href="https://admin.jssg.cloud/JSSG_installation_(01-12-2026).apk"
                 download="JSSG_installation_(01-12-2026).apk"
-                className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#5A1C29] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#43141E] active:scale-[0.98]"
+                className="mt-1.5 lg:mt-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#5A1C29] px-3 py-1 lg:px-3.5 lg:py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#43141E] active:scale-[0.98]"
               >
                 <Download className="size-3.5 stroke-[2.5]" />
                 <span>{t("Download APK")}</span>

@@ -12,6 +12,10 @@ import type {
   AdvertisementRenewInput,
   AdvertisementUpdateInput,
   ApiEnvelope,
+  GuestAdPaymentListResponse,
+  GuestAdPlan,
+  GuestAdPlanInput,
+  GuestAdSummary,
   SubscriptionDurationOption,
   SubscriptionPriceUpdate,
 } from "@/types"
@@ -97,6 +101,11 @@ export async function getAdvertisements(
   if (params.group_id) queryParams.group_id = params.group_id
   if (params.status && params.status !== "ALL") queryParams.status = params.status
   if (params.placement) queryParams.placement = params.placement
+  if (params.advertiser_type) queryParams.advertiser_type = params.advertiser_type
+  if (params.payment_status && params.payment_status !== "ALL") {
+    queryParams.payment_status = params.payment_status
+  }
+  if (params.search && params.search.trim()) queryParams.search = params.search.trim()
   if (params.active_only) queryParams.active_only = true
 
   const res = await adsApi.get<ApiEnvelope<Advertisement[]>>("", {
@@ -345,9 +354,15 @@ export interface AdvertisementCounts {
 /**
  * Returns summary stats for the top summary cards
  */
-export async function getAdvertisementCounts(): Promise<AdvertisementCounts> {
+export async function getAdvertisementCounts(
+  advertiserType?: "GROUP" | "GUEST"
+): Promise<AdvertisementCounts> {
   try {
-    const res = await getAdvertisements({ page: 1, page_size: 100 })
+    const res = await getAdvertisements({
+      page: 1,
+      page_size: 100,
+      advertiser_type: advertiserType,
+    })
     const all = res.items
     const now = new Date()
 
@@ -458,3 +473,102 @@ export const updateAd = async (id: string, input: AdvertisementUpdateInput) => u
 export const removeAd = async (id: string) => deleteAdvertisement(id)
 export const updateAdStatus = async (id: string, status: string) =>
   approveAdvertisement(id, status === "approved" || status === "active")
+
+// ── Guest Advertisement Plans & Payments API ──────────────────────────
+
+function normaliseAdItem(item: Advertisement): Advertisement {
+  return {
+    ...item,
+    advertiser: item.person_name || item.advertiser || "Advertiser",
+    postBy: item.group_name || item.postBy || "Guest",
+    startDate: item.start_date || item.startDate || "",
+    endDate: item.end_date || item.endDate || "",
+    spend: Number(item.amount ?? item.spend ?? 0),
+    amount: Number(item.amount ?? item.spend ?? 0),
+    coverImageUrl: item.cover_image_url || item.coverImageUrl,
+    largeImageUrl: item.large_image_url || item.largeImageUrl,
+    personName: item.person_name || item.personName,
+    mobileNumber: item.mobile_number || item.mobileNumber,
+  }
+}
+
+export async function getGuestAdPlans(includeInactive = false): Promise<GuestAdPlan[]> {
+  const res = await adsApi.get<ApiEnvelope<GuestAdPlan[]>>("/guest/plans", {
+    params: includeInactive ? { include_inactive: true } : undefined,
+  })
+  return Array.isArray(res.data?.data) ? res.data.data : []
+}
+
+export async function createGuestAdPlan(input: GuestAdPlanInput): Promise<GuestAdPlan> {
+  const res = await adsApi.post<ApiEnvelope<GuestAdPlan>>("/guest/plans", input)
+  return res.data?.data!
+}
+
+export async function updateGuestAdPlan(
+  planId: string,
+  input: Partial<GuestAdPlanInput>
+): Promise<GuestAdPlan> {
+  const res = await adsApi.put<ApiEnvelope<GuestAdPlan>>(`/guest/plans/${planId}`, input)
+  return res.data?.data!
+}
+
+export async function deleteGuestAdPlan(
+  planId: string
+): Promise<{ deleted: boolean; deactivated: boolean; id: string }> {
+  const res = await adsApi.delete<
+    ApiEnvelope<{ deleted: boolean; deactivated: boolean; id: string }>
+  >(`/guest/plans/${planId}`)
+  return res.data?.data ?? { deleted: true, deactivated: false, id: planId }
+}
+
+export async function getGuestAdPayments(
+  params: AdvertisementListParams = {}
+): Promise<GuestAdPaymentListResponse> {
+  const page = Math.max(1, params.page ?? 1)
+  const pageSize = Math.min(100, Math.max(1, params.page_size ?? 20))
+
+  const queryParams: Record<string, string | number> = {
+    page,
+    page_size: pageSize,
+  }
+  if (params.status && params.status !== "ALL") queryParams.status = params.status
+  if (params.payment_status && params.payment_status !== "ALL") {
+    queryParams.payment_status = params.payment_status
+  }
+  if (params.search && params.search.trim()) queryParams.search = params.search.trim()
+
+  const res = await adsApi.get<
+    ApiEnvelope<Advertisement[]> & { summary?: GuestAdSummary }
+  >("/guest/payments", { params: queryParams })
+
+  const rawItems = Array.isArray(res.data?.data) ? res.data.data : []
+  const pagination = res.data?.pagination
+  const items = rawItems.map(normaliseAdItem)
+  const summary: GuestAdSummary = res.data?.summary ?? {
+    total_guest_ads: items.length,
+    pending_approval: 0,
+    approved_live: 0,
+    rejected: 0,
+    expired: 0,
+    unpaid_drafts: 0,
+    total_revenue: 0,
+  }
+
+  return {
+    items,
+    summary,
+    total: pagination?.total ?? items.length,
+    page: pagination?.page ?? page,
+    pageSize: pagination?.page_size ?? pageSize,
+    totalPages:
+      pagination?.total_pages ??
+      (Math.ceil((pagination?.total ?? items.length) / pageSize) || 1),
+  }
+}
+
+export async function createManualGuestAd(formData: FormData): Promise<Advertisement> {
+  const res = await adsApi.post<ApiEnvelope<Advertisement>>("/guest/manual", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  })
+  return normaliseAdItem(res.data?.data ?? (res.data as unknown as Advertisement))
+}

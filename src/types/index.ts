@@ -812,6 +812,14 @@ export interface Advertisement {
   approvedBy?: string
   approved_at?: string | null
   rejection_reason?: string | null
+  advertiser_type?: "GROUP" | "GUEST" | string
+  guest_plan_id?: string | null
+  guest_plan_label?: string | null
+  submitted_at?: string | null
+  admin_notes?: string | null
+  paid_at?: string | null
+  razorpay_order_id?: string | null
+  razorpay_payment_id?: string | null
   created_at?: string
   updated_at?: string
 
@@ -893,9 +901,11 @@ export interface AdvertisementPaymentVerifyInput {
 }
 
 export interface AdvertisementManualPaymentInput {
-  payment_method: "CASH" | "CHEQUE" | "BANK_TRANSFER" | "WAIVED"
+  payment_method: "CASH" | "UPI" | "CHEQUE" | "BANK_TRANSFER" | "WAIVED"
   transaction_id?: string
   notes?: string
+  amount?: number
+  auto_approve?: boolean
 }
 
 export interface AdvertisementPaymentLinkResult {
@@ -911,12 +921,52 @@ export interface SubscriptionPriceUpdate {
   price: number
 }
 
+export interface GuestAdPlan {
+  id: string
+  label: string
+  description?: string | null
+  duration_type: "DAYS" | "MONTHS"
+  duration_value: number
+  months: number
+  price: number | string
+  currency: string
+  sort_order: number
+  is_active: boolean
+  is_default: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+export interface GuestAdPlanInput {
+  label: string
+  description?: string | null
+  duration_type: "DAYS" | "MONTHS"
+  duration_value: number
+  price: number
+  currency?: string
+  sort_order?: number
+  is_active?: boolean
+  is_default?: boolean
+}
+
+export interface GuestAdSummary {
+  total_guest_ads: number
+  pending_approval: number
+  approved_live: number
+  rejected: number
+  expired: number
+  unpaid_drafts: number
+  total_revenue: number
+}
+
 export interface AdvertisementListParams {
   page?: number
   page_size?: number
   group_id?: string
   status?: string
   placement?: string
+  advertiser_type?: string
+  payment_status?: string
   active_only?: boolean
   search?: string
 }
@@ -927,6 +977,10 @@ export interface AdvertisementListResponse {
   page: number
   pageSize: number
   totalPages: number
+}
+
+export interface GuestAdPaymentListResponse extends AdvertisementListResponse {
+  summary: GuestAdSummary
 }
 
 export type PermissionKey =

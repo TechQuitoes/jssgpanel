@@ -415,6 +415,34 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
             const isPaid = pay.status === "paid" || pay.status === "SUCCESS"
             if (!isPaid) continue
 
+            if (pay.workflow === "GUEST_ADVERTISEMENT") {
+              const trackKeys = [pay.id, pay.order_id, pay.provider_reference].filter(Boolean) as string[]
+              const alreadySeen = trackKeys.some((k) => seenIdsRef.current.has(k))
+              if (alreadySeen) continue
+
+              trackKeys.forEach((k) => seenIdsRef.current.add(k))
+
+              if (!isFirstRun) {
+                const numAmount =
+                  typeof pay.amount === "number"
+                    ? pay.amount
+                    : parseFloat(String(pay.amount)) || 0
+                addNotification({
+                  id: pay.id,
+                  orderId: pay.order_id,
+                  category: "ad_payment",
+                  title: "Guest Ad Payment Received",
+                  message: `Guest ad payment of ${formatCurrency(numAmount)} received${pay.group_name ? ` from ${pay.group_name}` : ""} — ready for verification`,
+                  amount: numAmount,
+                  donorName: pay.group_name || undefined,
+                  receiptNo: pay.provider_reference || pay.order_id || undefined,
+                  transactionId: pay.provider_reference || pay.id,
+                  link: "/admin/advertisements?tab=guest",
+                })
+              }
+              continue
+            }
+
             // Crucial: Only payments with fee_id are group fee payments.
             // Contributions stored in backend payments table have fee_id = null!
             if (!pay.fee_id) continue

@@ -42,14 +42,21 @@ interface AdPaymentDialogProps {
 
 export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDialogProps) {
   const [paymentMode, setPaymentMode] = useState<"RAZORPAY" | "LINK" | "OFFLINE" | "WAIVED">("RAZORPAY")
-  const [offlineMethod, setOfflineMethod] = useState<"CASH" | "CHEQUE" | "BANK_TRANSFER">("CASH")
+  const [offlineMethod, setOfflineMethod] = useState<"CASH" | "UPI" | "CHEQUE" | "BANK_TRANSFER">("CASH")
   const [offlineTxnId, setOfflineTxnId] = useState("")
+  const [customAmount, setCustomAmount] = useState("")
   const [loading, setLoading] = useState(false)
   const [generatedLink, setGeneratedLink] = useState<string | null>(null)
 
   if (!ad) return null
 
-  const amountVal = Number(ad.amount ?? ad.spend ?? 0)
+  const isGuestAd = (ad.advertiser_type || "").toUpperCase() === "GUEST"
+  const baseAmountVal = Number(ad.amount ?? ad.spend ?? 0)
+  const adjustedNum =
+    isGuestAd && paymentMode === "OFFLINE" && customAmount.trim() !== ""
+      ? Number(customAmount)
+      : baseAmountVal
+  const amountVal = Number.isFinite(adjustedNum) && adjustedNum > 0 ? adjustedNum : baseAmountVal
 
   const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -126,6 +133,7 @@ export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDia
           payment_method: offlineMethod,
           transaction_id: offlineTxnId.trim() || undefined,
           notes: "Offline advertisement payment",
+          ...(isGuestAd && customAmount.trim() !== "" ? { amount: amountVal } : {}),
         })
         triggerPaymentNotification({
           id: updated.id,
@@ -263,6 +271,7 @@ export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDia
                   className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs font-medium"
                 >
                   <option value="CASH">Cash (नकद)</option>
+                  {isGuestAd && <option value="UPI">UPI</option>}
                   <option value="CHEQUE">Cheque (चेक)</option>
                   <option value="BANK_TRANSFER">Bank Transfer / NEFT</option>
                 </select>
@@ -277,6 +286,22 @@ export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDia
                   className="text-xs"
                 />
               </div>
+              {isGuestAd && (
+                <div className="sm:col-span-2">
+                  <Label className="text-xs font-medium mb-1 block">
+                    Adjusted Amount (₹ — optional override)
+                  </Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    placeholder={String(baseAmountVal)}
+                    value={customAmount}
+                    onChange={(e) => setCustomAmount(e.target.value)}
+                    className="text-xs font-mono"
+                  />
+                </div>
+              )}
             </div>
           )}
 
