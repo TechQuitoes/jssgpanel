@@ -22,6 +22,9 @@ const DashboardPage = lazy(() => import("@/pages/dashboard/DashboardPage"))
 const MembersPage = lazy(() => import("@/pages/members/MembersPage"))
 const RegistrationsPage = lazy(() => import("@/pages/registrations/RegistrationsPage"))
 const PostHoldersPage = lazy(() => import("@/pages/post-holders/PostHoldersPage"))
+const FederationPostHoldersPage = lazy(
+  () => import("@/pages/federation-post-holders/FederationPostHoldersPage")
+)
 const GroupsPage = lazy(() => import("@/pages/groups/GroupsPage"))
 const LocationsPage = lazy(() => import("@/pages/locations/LocationsPage"))
 const CommunityInfoPage = lazy(() => import("@/pages/community/CommunityInfoPage"))
@@ -45,6 +48,7 @@ const ADMIN_PAGES: Record<string, React.ComponentType> = {
   members: MembersPage,
   registrations: RegistrationsPage,
   "post-holders": PostHoldersPage,
+  "federation-post-holders": FederationPostHoldersPage,
   groups: GroupsPage,
   locations: LocationsPage,
   community: CommunityInfoPage,

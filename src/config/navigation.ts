@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react"
 import {
+  Award,
   Building2,
   CalendarDays,
   HeartHandshake,
@@ -18,6 +19,7 @@ export interface NavItem {
   title: string
   path: string
   icon: LucideIcon
+  superAdminOnly?: boolean
 }
 
 export interface NavSection {
@@ -37,6 +39,12 @@ export const NAV_SECTIONS: NavSection[] = [
       // { title: "Reports", path: "/admin/reports", icon: FileBarChart },
       // { title: "Settings", path: "/admin/roles", icon: Settings },
       { title: "Post Holders", path: "/admin/post-holders", icon: Landmark },
+      {
+        title: "Federation Post Holders",
+        path: "/admin/federation-post-holders",
+        icon: Award,
+        superAdminOnly: true,
+      },
       { title: "Groups", path: "/admin/groups", icon: Building2 },
       // { title: "Tirth Locations", path: "/admin/locations", icon: MapPin },
       { title: "Payments", path: "/admin/payments", icon: IndianRupee },

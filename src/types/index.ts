@@ -1263,3 +1263,79 @@ export interface ContributionManualInput {
   notes?: string
   paid_at?: string
 }
+
+export interface FederationPostHolderMemberRecord {
+  id: string
+  federation_post_holder_id: string
+  member_name: string
+  designation: string | null
+  profile_photo_url: string | null
+  profile_photo_thumb_url: string | null
+  sort_order: number
+}
+
+export interface FederationPostHolderRecord {
+  id: string
+  name: string
+  sort_order: number
+  is_active: boolean
+  member_count: number
+  members: FederationPostHolderMemberRecord[]
+}
+
+export interface FederationPostHolderListParams {
+  page?: number
+  pageSize?: number
+  search?: string
+}
+
+export interface FederationPostHolderListResult {
+  items: FederationPostHolderRecord[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
+export interface FederationPostHolderFormMemberInput {
+  member_name: string
+  designation?: string | null
+  sort_order?: number
+  photo?: File | null
+}
+
+export interface FederationPostHolderCreateFormInput {
+  name: string
+  sort_order?: number
+  is_active?: boolean
+  members: FederationPostHolderFormMemberInput[]
+}
+
+export interface FederationPostHolderUpdateMemberInput {
+  id?: string
+  member_name: string
+  designation: string | null
+  profile_photo_url: string | null
+  sort_order: number
+}
+
+export interface FederationPostHolderUpdateInput {
+  name: string
+  sort_order: number
+  is_active: boolean
+  members: FederationPostHolderUpdateMemberInput[]
+}
+
+export interface FederationMemberAddFormInput {
+  member_name: string
+  designation?: string | null
+  sort_order?: number
+  photo?: File | null
+}
+
+export interface FederationMemberUpdateInput {
+  member_name?: string
+  designation?: string | null
+  profile_photo_url?: string | null
+  sort_order?: number
+}

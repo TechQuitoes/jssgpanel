@@ -16,7 +16,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { cn } from "@/lib/utils"
 import { initials } from "@/lib/format"
 import { ALL_PATHS, NAV_SECTIONS, type NavSection } from "@/config/navigation"
-import { isGroupAdminRole } from "@/services/api/session"
+import { isGroupAdminRole, isSuperAdminRole } from "@/services/api/session"
 import { useLanguage } from "@/lib/language"
 import { useAuth } from "@/lib/auth"
 import { LotusIcon } from "@/components/LotusIcon"
@@ -46,10 +46,16 @@ function Logo({ compact = false }: { compact?: boolean }) {
 }
 
 function visibleSections(user: ReturnType<typeof useAuth>["user"]): NavSection[] {
-  if (!isGroupAdminRole(user)) return NAV_SECTIONS
+  if (isGroupAdminRole(user)) {
+    return NAV_SECTIONS.map((section) => ({
+      ...section,
+      items: section.items.filter((item) => item.path === "/admin/advertisements"),
+    })).filter((section) => section.items.length > 0)
+  }
+  const superAdmin = isSuperAdminRole(user)
   return NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => item.path === "/admin/advertisements"),
+    items: section.items.filter((item) => !item.superAdminOnly || superAdmin),
   })).filter((section) => section.items.length > 0)
 }
 
