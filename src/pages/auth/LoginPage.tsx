@@ -245,8 +245,8 @@ export default function LoginPage() {
                 {t("Stay Connected. Anytime. Anywhere.")}
               </p>
               <a
-                href="https://admin.jssg.cloud/JSSG_installation_(01-12-2026).apk"
-                download="JSSG_installation_(01-12-2026).apk"
+                href="https://admin.jssg.cloud/JSSG_installation_(05-12-2026).apk"
+                download="JSSG_installation_(05-12-2026).apk"
                 className="mt-1.5 lg:mt-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#5A1C29] px-3 py-1 lg:px-3.5 lg:py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#43141E] active:scale-[0.98]"
               >
                 <Download className="size-3.5 stroke-[2.5]" />
