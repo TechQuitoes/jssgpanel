@@ -769,13 +769,49 @@ export interface AppNotificationItem {
   link?: string | null
 }
 
+export type AdPaymentMode = "TEST_BYPASS" | "RAZORPAY"
+
+export type AdPlanTargetRole = "ALL" | "GUEST" | "MEMBER" | "GROUP_ADMIN" | "SUPER_ADMIN"
+
+export interface AdvertisementConfig {
+  payment_mode: AdPaymentMode
+  razorpay_enabled: boolean
+  require_approval: boolean
+  razorpay_key_id?: string | null
+}
+
+export interface AdvertisementConfigUpdate {
+  payment_mode?: AdPaymentMode
+  razorpay_enabled?: boolean
+  require_approval?: boolean
+}
+
 export interface SubscriptionDurationOption {
+  id?: string
+  target_role?: AdPlanTargetRole
+  duration_type?: "DAYS" | "MONTHS"
+  duration_value?: number
   months: number
   label: string
   description: string
-  price: number
+  price: number | string
   currency: string
+  sort_order?: number
+  is_active?: boolean
   is_default: boolean
+}
+
+export interface AdPlanInput {
+  target_role: AdPlanTargetRole
+  label: string
+  description?: string | null
+  duration_type: "DAYS" | "MONTHS"
+  duration_value: number
+  price: number
+  currency?: string
+  sort_order?: number
+  is_active?: boolean
+  is_default?: boolean
 }
 
 export interface Advertisement {
@@ -791,6 +827,9 @@ export interface Advertisement {
   amount?: number | null
   subscription_months?: number | null
   subscription_plan_id?: string | null
+  plan_label?: string | null
+  duration_type?: string | null
+  duration_value?: number | null
   currency?: string | null
   purchased_at?: string | null
   subscription_start_date?: string | null
@@ -802,6 +841,7 @@ export interface Advertisement {
   status: string // "APPROVED" | "PENDING" | "REJECTED" | "EXPIRED" | "active" etc.
   is_active?: boolean
   payment_status?: string | null
+  payment_mode?: string | null
   payment_id?: string | null
   transaction_id?: string | null
   payment_method?: string | null
@@ -968,7 +1008,18 @@ export interface AdvertisementListParams {
   advertiser_type?: string
   payment_status?: string
   active_only?: boolean
+  include_all?: boolean
   search?: string
+}
+
+export interface AdvertisementSummary {
+  total: number
+  active: number
+  pending_approval: number
+  rejected: number
+  expired: number
+  drafts: number
+  total_revenue: number
 }
 
 export interface AdvertisementListResponse {

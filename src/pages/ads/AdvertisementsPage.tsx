@@ -52,6 +52,7 @@ import { AdvertisementInvoiceModal } from "./AdvertisementInvoiceModal"
 import { RenewAdvertisementDialog } from "./RenewAdvertisementDialog"
 import { AdPaymentDialog } from "./AdPaymentDialog"
 import { GuestAdvertisementsTab } from "./GuestAdvertisementsTab"
+import { GuestAdVerifyDialog } from "./GuestAdVerifyDialog"
 
 const PAGE_SIZE = 20
 
@@ -70,8 +71,11 @@ function resolveImageUrl(url?: string | null): string {
 }
 
 function getEffectiveStatus(ad: Advertisement): string {
-  if (ad.status?.toUpperCase() === "PENDING") return "pending"
-  if (ad.status?.toUpperCase() === "REJECTED") return "rejected"
+  const raw = ad.status?.toUpperCase() || ""
+  if (raw === "PENDING" || raw === "PENDING_APPROVAL") return "pending"
+  if (raw === "REJECTED") return "rejected"
+  if (raw === "DRAFT") return "draft"
+  if (raw === "EXPIRED") return "expired"
   if (ad.end_date) {
     const end = new Date(ad.end_date)
     if (!isNaN(end.getTime()) && end < new Date()) {
@@ -152,6 +156,7 @@ export default function AdvertisementsPage() {
   const [imagePreviewAd, setImagePreviewAd] = useState<Advertisement | null>(null)
   const [previewTab, setPreviewTab] = useState<"cover" | "large">("cover")
   const [pricingOpen, setPricingOpen] = useState(false)
+  const [verifyAd, setVerifyAd] = useState<Advertisement | null>(null)
   const [invoiceAd, setInvoiceAd] = useState<Advertisement | null>(null)
   const [renewAd, setRenewAd] = useState<Advertisement | null>(null)
   const [paymentAd, setPaymentAd] = useState<Advertisement | null>(null)
@@ -361,12 +366,13 @@ export default function AdvertisementsPage() {
       header: "Subscription Plan",
       cell: (a) => {
         const months = a.subscription_months || 1
+        const planTitle = a.plan_label || a.guest_plan_label || `${months} Month${months > 1 ? "s" : ""} Plan`
         const price = Number(a.amount ?? a.spend ?? 0)
         return (
           <div className="flex flex-col items-start gap-1">
             <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-800 border border-blue-200/80 shadow-2xs dark:bg-blue-950/50 dark:border-blue-900/60 dark:text-blue-300">
               <span className="size-1.5 rounded-full bg-blue-600" />
-              {months} Month{months > 1 ? "s" : ""} Plan
+              {planTitle}
             </span>
             {price > 0 && (
               <span className="text-[11px] font-semibold text-slate-500 font-mono dark:text-slate-400">
@@ -401,7 +407,8 @@ export default function AdvertisementsPage() {
         const val = Number(a.amount ?? a.spend ?? 0)
         const payStatus = (a.payment_status || (val === 0 ? "WAIVED" : "PENDING")).toUpperCase()
         const isPaid = payStatus === "PAID"
-        const isWaived = payStatus === "WAIVED" || val === 0
+        const isTestBypass = payStatus === "TEST_BYPASS"
+        const isWaived = payStatus === "WAIVED" || (val === 0 && !isTestBypass && !isPaid)
 
         return (
           <div className="flex flex-col items-start gap-1">
@@ -410,6 +417,11 @@ export default function AdvertisementsPage() {
                 <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200/60 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300">
                   <span className="size-1.5 rounded-full bg-emerald-500" />
                   PAID {formatCurrency(val)}
+                </span>
+              ) : isTestBypass ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200/60 dark:bg-indigo-950/40 dark:border-indigo-800 dark:text-indigo-300">
+                  <span className="size-1.5 rounded-full bg-indigo-500" />
+                  TEST MODE {val > 0 ? formatCurrency(val) : ""}
                 </span>
               ) : isWaived ? (
                 <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -432,7 +444,7 @@ export default function AdvertisementsPage() {
               >
                 <Printer className="size-3" /> Invoice
               </button>
-            ) : !isWaived ? (
+            ) : !isWaived && !isTestBypass ? (
               <button
                 type="button"
                 onClick={() => setPaymentAd(a)}
@@ -462,13 +474,31 @@ export default function AdvertisementsPage() {
           return (
             <button
               type="button"
-              onClick={() => handleApprove(a)}
-              title="Click to Approve Advertisement"
+              onClick={() => (canManagePricing ? setVerifyAd(a) : handleApprove(a))}
+              title="Click to Verify & Approve Advertisement"
               className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 border border-amber-300 hover:bg-amber-100 transition cursor-pointer dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300"
             >
               <Clock className="size-3 text-amber-600" />
               <span>Pending</span>
             </button>
+          )
+        }
+        if (eff === "rejected") {
+          return (
+            <span
+              title={a.rejection_reason || "Rejected by Super Admin"}
+              className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 border border-rose-200"
+            >
+              <XCircle className="size-3 text-rose-600" />
+              <span>Rejected</span>
+            </span>
+          )
+        }
+        if (eff === "draft") {
+          return (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
+              <span>Draft</span>
+            </span>
           )
         }
 
@@ -530,12 +560,13 @@ export default function AdvertisementsPage() {
             </Button>
           )}
 
-          {a.status?.toUpperCase() === "PENDING" && (
+          {(a.status?.toUpperCase() === "PENDING" ||
+            a.status?.toUpperCase() === "PENDING_APPROVAL") && (
             <Button
               variant="outline"
               size="xs"
-              onClick={() => handleApprove(a)}
-              title="Approve Advertisement"
+              onClick={() => (canManagePricing ? setVerifyAd(a) : handleApprove(a))}
+              title="Verify & Approve Advertisement"
               className="h-7 text-xs text-emerald-600 border-emerald-200 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400"
             >
               <Check className="size-3.5 mr-1" />
@@ -682,6 +713,7 @@ export default function AdvertisementsPage() {
             label: "Payment",
             options: [
               { label: "Paid", value: "PAID" },
+              { label: "Test Bypass", value: "TEST_BYPASS" },
               { label: "Pending", value: "PENDING" },
               { label: "Waived", value: "WAIVED" },
             ],
@@ -712,6 +744,7 @@ export default function AdvertisementsPage() {
         <AdvertisementPricingSettingsDialog
           open={pricingOpen}
           onOpenChange={setPricingOpen}
+          onSaved={refresh}
         />
       )}
 
@@ -868,6 +901,24 @@ export default function AdvertisementsPage() {
           }}
         />
       )}
+
+      {/* Verify / Approve / Reject Dialog (with Cover + Large Image Preview) */}
+      <GuestAdVerifyDialog
+        open={Boolean(verifyAd)}
+        ad={verifyAd}
+        onOpenChange={(open) => {
+          if (!open) setVerifyAd(null)
+        }}
+        onUpdated={(updatedAd) => {
+          setItems((prev) => prev.map((item) => (item.id === updatedAd.id ? updatedAd : item)))
+          setVerifyAd(null)
+          refresh()
+        }}
+        onRequestManualPayment={(ad) => {
+          setVerifyAd(null)
+          setPaymentAd(ad)
+        }}
+      />
         </>
       )}
     </div>

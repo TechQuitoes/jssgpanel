@@ -71,11 +71,14 @@ export function GuestAdVerifyDialog({
   if (!ad) return null
 
   const payStatus = (ad.payment_status || "PENDING").toUpperCase()
-  const isPaidOrWaived = payStatus === "PAID" || payStatus === "WAIVED"
+  const isPaidOrWaived = payStatus === "PAID" || payStatus === "WAIVED" || payStatus === "TEST_BYPASS"
+  const advertiserRole = (ad.advertiser_type || "GROUP").toUpperCase()
+  const isGuest = advertiserRole === "GUEST"
+  const groupLabel = ad.group_name || "No Group (Personal)"
   const coverSrc = resolveImageUrl(ad.cover_image_url || ad.coverImageUrl)
   const largeSrc = resolveImageUrl(ad.large_image_url || ad.largeImageUrl)
   const phone = ad.mobile_number || ad.mobileNumber || ""
-  const name = ad.person_name || ad.personName || "Guest Advertiser"
+  const name = ad.person_name || ad.personName || (isGuest ? "Guest Advertiser" : ad.title || "Advertiser")
   const amountVal = Number(ad.amount ?? ad.spend ?? 0)
 
   const handleDecision = async (approve: boolean) => {
@@ -112,11 +115,14 @@ export function GuestAdVerifyDialog({
         <DialogHeader>
           <div className="flex items-center gap-2 text-primary">
             <ShieldCheck className="size-5" />
-            <DialogTitle>Verify Guest Advertisement & Payment</DialogTitle>
+            <DialogTitle>
+              {isGuest ? "Verify Guest Advertisement & Payment" : "Verify Advertisement & Payment"}
+            </DialogTitle>
           </div>
           <DialogDescription>
-            Verify guest name, mobile number, payment transaction, and both banner images before
-            activating this advertisement.
+            {isGuest
+              ? "Verify guest name, mobile number, payment transaction, and both banner images before activating this advertisement."
+              : "Verify advertiser details, optional group, payment status, and both banner images before activating this advertisement."}
           </DialogDescription>
         </DialogHeader>
 
@@ -127,7 +133,9 @@ export function GuestAdVerifyDialog({
               <div className="flex items-center gap-2">
                 <User className="size-4 text-muted-foreground" />
                 <div>
-                  <p className="text-[11px] text-muted-foreground">Guest Name</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {isGuest ? "Guest Name" : "Advertiser Name"}
+                  </p>
                   <p className="text-sm font-semibold text-foreground">{name}</p>
                 </div>
               </div>
@@ -166,9 +174,15 @@ export function GuestAdVerifyDialog({
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Selected Plan</span>
                 <Badge variant="outline">
-                  {ad.guest_plan_label || `${ad.subscription_months || 1} Month(s)`}
+                  {ad.plan_label || ad.guest_plan_label || `${ad.subscription_months || 1} Month(s)`}
                 </Badge>
               </div>
+              {(!isGuest || ad.group_name) && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Jain Social Group</span>
+                  <span className="font-medium text-right truncate max-w-[200px]">{groupLabel}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Amount & Payment</span>
                 <div className="flex items-center gap-1.5">
@@ -179,12 +193,14 @@ export function GuestAdVerifyDialog({
                     className={
                       payStatus === "PAID"
                         ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                        : payStatus === "WAIVED"
-                          ? "bg-slate-100 text-slate-700"
-                          : "bg-amber-100 text-amber-800 border-amber-200"
+                        : payStatus === "TEST_BYPASS"
+                          ? "bg-indigo-100 text-indigo-800 border-indigo-200"
+                          : payStatus === "WAIVED"
+                            ? "bg-slate-100 text-slate-700"
+                            : "bg-amber-100 text-amber-800 border-amber-200"
                     }
                   >
-                    {payStatus}
+                    {payStatus === "TEST_BYPASS" ? "TEST BYPASS" : payStatus}
                   </Badge>
                 </div>
               </div>
@@ -343,3 +359,5 @@ export function GuestAdVerifyDialog({
     </Dialog>
   )
 }
+
+export const AdVerifyDialog = GuestAdVerifyDialog

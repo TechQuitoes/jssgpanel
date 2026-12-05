@@ -294,6 +294,7 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
         const val = Number(a.amount ?? a.spend ?? 0)
         const payStatus = (a.payment_status || "PENDING").toUpperCase()
         const isPaid = payStatus === "PAID"
+        const isTestBypass = payStatus === "TEST_BYPASS"
         const isWaived = payStatus === "WAIVED"
         const isFailed = payStatus === "FAILED"
         const txn = a.razorpay_payment_id || a.transaction_id
@@ -304,6 +305,11 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
               <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
                 <span className="size-1.5 rounded-full bg-emerald-500" />
                 PAID {formatCurrency(val)}
+              </span>
+            ) : isTestBypass ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
+                <span className="size-1.5 rounded-full bg-indigo-500" />
+                TEST MODE {val > 0 ? formatCurrency(val) : ""}
               </span>
             ) : isWaived ? (
               <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
@@ -334,7 +340,7 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
               >
                 <Printer className="size-3" /> Invoice
               </button>
-            ) : !isWaived ? (
+            ) : !isWaived && !isTestBypass ? (
               <button
                 type="button"
                 onClick={() => setPaymentAd(a)}
@@ -561,6 +567,7 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
             label: "Payment",
             options: [
               { label: "Paid", value: "PAID" },
+              { label: "Test Bypass", value: "TEST_BYPASS" },
               { label: "Pending", value: "PENDING" },
               { label: "Failed", value: "FAILED" },
               { label: "Waived", value: "WAIVED" },

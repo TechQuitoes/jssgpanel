@@ -1,7 +1,11 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios"
 import { API_BASE_URL, AUTH_UNAUTHORIZED_EVENT, apiRequest, extractMessage, getStoredToken } from "@/lib/apiClient"
 import type {
+  AdPlanInput,
+  AdPlanTargetRole,
   Advertisement,
+  AdvertisementConfig,
+  AdvertisementConfigUpdate,
   AdvertisementCreateInput,
   AdvertisementListParams,
   AdvertisementListResponse,
@@ -10,6 +14,7 @@ import type {
   AdvertisementPaymentOrderResult,
   AdvertisementPaymentVerifyInput,
   AdvertisementRenewInput,
+  AdvertisementSummary,
   AdvertisementUpdateInput,
   ApiEnvelope,
   GuestAdPaymentListResponse,
@@ -61,12 +66,100 @@ adsApi.interceptors.response.use(
 )
 
 /**
- * Fetch active subscription plans. Prices are always read from the API.
+ * Fetch advertisement config (payment_mode: TEST_BYPASS | RAZORPAY).
+ * GET /api/v1/advertisements/config
+ */
+export async function getAdvertisementConfig(): Promise<AdvertisementConfig> {
+  const res = await adsApi.get<ApiEnvelope<AdvertisementConfig>>("/config")
+  return (
+    res.data?.data ?? {
+      payment_mode: "TEST_BYPASS",
+      razorpay_enabled: false,
+      require_approval: true,
+    }
+  )
+}
+
+/**
+ * Update advertisement config (Super Admin only).
+ * PUT /api/v1/advertisements/config
+ */
+export async function updateAdvertisementConfig(
+  input: AdvertisementConfigUpdate
+): Promise<AdvertisementConfig> {
+  const res = await adsApi.put<ApiEnvelope<AdvertisementConfig>>("/config", input)
+  if (!res.data?.data) throw new Error("Empty advertisement config response")
+  return res.data.data
+}
+
+/**
+ * Fetch active subscription plans for the current user (or a target role if Super Admin).
  * GET /api/v1/advertisements/subscription-durations
  */
-export async function getSubscriptionDurations(): Promise<SubscriptionDurationOption[]> {
-  const res = await adsApi.get<ApiEnvelope<SubscriptionDurationOption[]>>("/subscription-durations")
+export async function getSubscriptionDurations(
+  role?: AdPlanTargetRole,
+  includeInactive = false
+): Promise<SubscriptionDurationOption[]> {
+  const params: Record<string, string | boolean> = {}
+  if (role) params.role = role
+  if (includeInactive) params.include_inactive = true
+  const res = await adsApi.get<ApiEnvelope<SubscriptionDurationOption[]>>("/subscription-durations", {
+    params: Object.keys(params).length > 0 ? params : undefined,
+  })
   return Array.isArray(res.data?.data) ? res.data.data : []
+}
+
+/**
+ * Fetch plans for role management (Super Admin).
+ * GET /api/v1/advertisements/plans
+ */
+export async function getAdPlansByRole(
+  role?: AdPlanTargetRole,
+  includeInactive = true
+): Promise<SubscriptionDurationOption[]> {
+  const params: Record<string, string | boolean> = {}
+  if (role) params.role = role
+  if (includeInactive) params.include_inactive = true
+  const res = await adsApi.get<ApiEnvelope<SubscriptionDurationOption[]>>("/plans", {
+    params: Object.keys(params).length > 0 ? params : undefined,
+  })
+  return Array.isArray(res.data?.data) ? res.data.data : []
+}
+
+/**
+ * Create a role-based advertisement plan (Super Admin only).
+ * POST /api/v1/advertisements/plans
+ */
+export async function createAdPlan(input: AdPlanInput): Promise<SubscriptionDurationOption> {
+  const res = await adsApi.post<ApiEnvelope<SubscriptionDurationOption>>("/plans", input)
+  if (!res.data?.data) throw new Error("Empty advertisement plan response")
+  return res.data.data
+}
+
+/**
+ * Update a role-based advertisement plan (Super Admin only).
+ * PUT /api/v1/advertisements/plans/{planId}
+ */
+export async function updateAdPlan(
+  planId: string,
+  input: Partial<AdPlanInput>
+): Promise<SubscriptionDurationOption> {
+  const res = await adsApi.put<ApiEnvelope<SubscriptionDurationOption>>(`/plans/${planId}`, input)
+  if (!res.data?.data) throw new Error("Empty advertisement plan response")
+  return res.data.data
+}
+
+/**
+ * Delete or deactivate a role-based advertisement plan (Super Admin only).
+ * DELETE /api/v1/advertisements/plans/{planId}
+ */
+export async function deleteAdPlan(
+  planId: string
+): Promise<{ deleted: boolean; deactivated: boolean; id: string }> {
+  const res = await adsApi.delete<
+    ApiEnvelope<{ deleted: boolean; deactivated: boolean; id: string }>
+  >(`/plans/${planId}`)
+  return res.data?.data ?? { deleted: true, deactivated: false, id: planId }
 }
 
 /**
@@ -106,7 +199,11 @@ export async function getAdvertisements(
     queryParams.payment_status = params.payment_status
   }
   if (params.search && params.search.trim()) queryParams.search = params.search.trim()
-  if (params.active_only) queryParams.active_only = true
+  if (params.active_only) {
+    queryParams.active_only = true
+  } else if (params.include_all ?? true) {
+    queryParams.include_all = true
+  }
 
   const res = await adsApi.get<ApiEnvelope<Advertisement[]>>("", {
     params: queryParams,
@@ -119,7 +216,7 @@ export async function getAdvertisements(
   const items = rawItems.map((item) => ({
     ...item,
     advertiser: item.person_name || item.advertiser || "Advertiser",
-    postBy: item.group_name || item.postBy || "General",
+    postBy: item.group_name || item.postBy || (item.advertiser_type === "GUEST" ? "Guest" : "General"),
     startDate: item.start_date || item.startDate || "",
     endDate: item.end_date || item.endDate || "",
     spend: Number(item.amount ?? item.spend ?? 0),
@@ -139,6 +236,66 @@ export async function getAdvertisements(
       pagination?.total_pages ??
       (Math.ceil((pagination?.total ?? items.length) / pageSize) || 1),
   }
+}
+
+/**
+ * Fetch all advertisements pending Super Admin approval (all roles):
+ * GET /api/v1/advertisements/pending
+ */
+export async function getPendingAdvertisements(
+  params: AdvertisementListParams = {}
+): Promise<AdvertisementListResponse> {
+  const page = Math.max(1, params.page ?? 1)
+  const pageSize = Math.min(100, Math.max(1, params.page_size ?? 20))
+  const queryParams: Record<string, string | number> = {
+    page,
+    page_size: pageSize,
+  }
+  if (params.advertiser_type && params.advertiser_type !== "ALL") {
+    queryParams.advertiser_type = params.advertiser_type
+  }
+  if (params.search && params.search.trim()) {
+    queryParams.search = params.search.trim()
+  }
+
+  const res = await adsApi.get<ApiEnvelope<Advertisement[]>>("/pending", {
+    params: queryParams,
+  })
+  const rawItems = Array.isArray(res.data?.data) ? res.data.data : []
+  const pagination = res.data?.pagination
+  const items = rawItems.map(normaliseAdItem)
+  return {
+    items,
+    total: pagination?.total ?? items.length,
+    page: pagination?.page ?? page,
+    pageSize: pagination?.page_size ?? pageSize,
+    totalPages:
+      pagination?.total_pages ??
+      (Math.ceil((pagination?.total ?? items.length) / pageSize) || 1),
+  }
+}
+
+/**
+ * Fetch server-side summary metrics for advertisements.
+ * GET /api/v1/advertisements/summary
+ */
+export async function getAdvertisementSummary(
+  advertiserType?: string
+): Promise<AdvertisementSummary> {
+  const res = await adsApi.get<ApiEnvelope<AdvertisementSummary>>("/summary", {
+    params: advertiserType ? { advertiser_type: advertiserType } : undefined,
+  })
+  return (
+    res.data?.data ?? {
+      total: 0,
+      active: 0,
+      pending_approval: 0,
+      rejected: 0,
+      expired: 0,
+      drafts: 0,
+      total_revenue: 0,
+    }
+  )
 }
 
 /**
@@ -301,8 +458,14 @@ export async function verifyAdPayment(
   id: string,
   input: AdvertisementPaymentVerifyInput
 ): Promise<Advertisement> {
-  const res = await adsApi.post<ApiEnvelope<Advertisement>>(`/${id}/payment/verify`, input)
-  return res.data?.data ?? (res.data as unknown as Advertisement)
+  const res = await adsApi.post<
+    ApiEnvelope<Advertisement | { advertisement: Advertisement }>
+  >(`/${id}/payment/verify`, input)
+  const payload = res.data?.data as unknown as { advertisement?: Advertisement } | Advertisement | undefined
+  if (payload && typeof payload === "object" && "advertisement" in payload && payload.advertisement) {
+    return payload.advertisement
+  }
+  return (payload as Advertisement) ?? (res.data as unknown as Advertisement)
 }
 
 /**
@@ -349,49 +512,61 @@ export interface AdvertisementCounts {
   active: number
   pending: number
   expired: number
+  totalRevenue?: number
 }
 
 /**
  * Returns summary stats for the top summary cards
  */
 export async function getAdvertisementCounts(
-  advertiserType?: "GROUP" | "GUEST"
+  advertiserType?: string
 ): Promise<AdvertisementCounts> {
   try {
-    const res = await getAdvertisements({
-      page: 1,
-      page_size: 100,
-      advertiser_type: advertiserType,
-    })
-    const all = res.items
-    const now = new Date()
-
-    let activeCount = 0
-    let pendingCount = 0
-    let expiredCount = 0
-
-    for (const ad of all) {
-      const statusUpper = (ad.status || "").toUpperCase()
-      const end = ad.end_date ? new Date(ad.end_date) : null
-      const isPast = end && !isNaN(end.getTime()) && end < now
-
-      if (isPast) {
-        expiredCount++
-      } else if (statusUpper === "PENDING") {
-        pendingCount++
-      } else if (statusUpper === "APPROVED" || ad.is_active) {
-        activeCount++
-      }
-    }
-
+    const summary = await getAdvertisementSummary(advertiserType)
     return {
-      total: res.total,
-      active: activeCount,
-      pending: pendingCount,
-      expired: expiredCount,
+      total: summary.total,
+      active: summary.active,
+      pending: summary.pending_approval,
+      expired: summary.expired,
+      totalRevenue: summary.total_revenue,
     }
   } catch {
-    return { total: 0, active: 0, pending: 0, expired: 0 }
+    try {
+      const res = await getAdvertisements({
+        page: 1,
+        page_size: 100,
+        advertiser_type: advertiserType,
+      })
+      const all = res.items
+      const now = new Date()
+
+      let activeCount = 0
+      let pendingCount = 0
+      let expiredCount = 0
+
+      for (const ad of all) {
+        const statusUpper = (ad.status || "").toUpperCase()
+        const end = ad.end_date ? new Date(ad.end_date) : null
+        const isPast = end && !isNaN(end.getTime()) && end < now
+
+        if (isPast || statusUpper === "EXPIRED") {
+          expiredCount++
+        } else if (statusUpper === "PENDING" || statusUpper === "PENDING_APPROVAL") {
+          pendingCount++
+        } else if (statusUpper === "APPROVED" && ad.is_active) {
+          activeCount++
+        }
+      }
+
+      return {
+        total: res.total,
+        active: activeCount,
+        pending: pendingCount,
+        expired: expiredCount,
+      }
+    } catch {
+      return { total: 0, active: 0, pending: 0, expired: 0 }
+    }
   }
 }
 
