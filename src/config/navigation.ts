@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react"
 import {
   Award,
   Building2,
+  Cake,
   CalendarDays,
   HeartHandshake,
   // FileBarChart,
@@ -49,6 +50,12 @@ export const NAV_SECTIONS: NavSection[] = [
       // { title: "Tirth Locations", path: "/admin/locations", icon: MapPin },
       { title: "Payments", path: "/admin/payments", icon: IndianRupee },
       { title: "Contributions", path: "/admin/contributions", icon: HeartHandshake },
+      {
+        title: "Celebration Wishes",
+        path: "/admin/celebrations",
+        icon: Cake,
+        superAdminOnly: true,
+      },
     ],
   },
   // {

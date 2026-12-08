@@ -1,9 +1,9 @@
 /** Public configuration for the JSSG Jain Community mobile app download page. */
 export const APP_DOWNLOAD_CONFIG = {
   route: "/download-app",
-  apkUrl: "https://admin.jssg.cloud/JSSG_installation_(05-12-2026).apk",
-  apkFileName: "JSSG_installation_(05-12-2026).apk",
-  releaseDate: "05-12-2026",
+  apkUrl: "https://admin.jssg.cloud/JSSG_installation_(08-12-2026).apk",
+  apkFileName: "JSSG_installation_(08-12-2026).apk",
+  releaseDate: "08-12-2026",
   platform: "Android APK",
   playStoreUrl: "",
   appStoreUrl: "",

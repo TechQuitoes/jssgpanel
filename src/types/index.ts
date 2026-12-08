@@ -1444,3 +1444,106 @@ export interface FederationMemberUpdateInput {
   profile_photo_url?: string | null
   sort_order?: number
 }
+
+// ── Celebrations Auto-Wish & Dynamic Templates ─────────────────────────
+
+export interface CelebrationSettings {
+  auto_wish_enabled: boolean
+  auto_wish_time: string
+  send_via_whatsapp: boolean
+  send_via_push_notification: boolean
+  birthday_template_hi: string
+  birthday_template_en: string
+  anniversary_template_hi: string
+  anniversary_template_en: string
+}
+
+export type CelebrationSettingsUpdate = Partial<CelebrationSettings>
+
+export interface CelebrationPerson {
+  id: string | null
+  full_name: string | null
+  photo_url: string | null
+  date_of_birth: string | null
+  phone_number: string | null
+}
+
+export interface CelebrationLocation {
+  id: string
+  name: string
+  city?: string | null
+  area?: string | null
+}
+
+export interface BirthdayItem {
+  occasion: "member_birthday" | "spouse_birthday"
+  date: string
+  member: CelebrationPerson
+  spouse: CelebrationPerson | null
+  group_id: string | null
+  group_name: string | null
+  location: CelebrationLocation | null
+  wish_message_hi: string
+  wish_message_en: string
+}
+
+export interface AnniversaryItem {
+  occasion: "anniversary"
+  date: string
+  years: number | null
+  member: CelebrationPerson
+  spouse: CelebrationPerson | null
+  group_id: string | null
+  group_name: string | null
+  location: CelebrationLocation | null
+  wish_message_hi: string
+  wish_message_en: string
+}
+
+export interface CelebrationAutoWishRunRequest {
+  date?: string | null
+  dry_run?: boolean
+}
+
+export interface CelebrationAutoWishRunResult {
+  wish_date: string
+  auto_wish_enabled: boolean
+  auto_wish_time: string
+  send_via_whatsapp: boolean
+  send_via_push_notification: boolean
+  dry_run: boolean
+  skipped: boolean
+  skip_reason?: string | null
+  total_celebrations: number
+  processed: number
+  skipped_duplicate: number
+  push_sent_count: number
+  in_app_saved_count: number
+  whatsapp_sent_count: number
+  failed_count: number
+  items: Array<Record<string, unknown>>
+}
+
+export interface CelebrationWishLog {
+  id: string
+  member_id: string
+  occasion: string
+  wish_date: string
+  recipient_user_id: string | null
+  recipient_phone: string | null
+  push_sent: boolean
+  in_app_saved: boolean
+  whatsapp_sent: boolean
+  status: string
+  error_details: string | null
+  details: Record<string, unknown> | null
+  created_at: string
+}
+
+export interface CelebrationWishLogListResult {
+  items: CelebrationWishLog[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}

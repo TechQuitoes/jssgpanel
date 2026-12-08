@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronRight,
   Copy,
   CreditCard,
   Download,
@@ -15,35 +16,11 @@ import {
   Phone,
   Settings,
   Share2,
-  ShieldCheck,
   Smartphone,
   Users,
 } from "lucide-react"
 import { APP_DOWNLOAD_CONFIG, getShareableAppDownloadUrl } from "@/config/appDownload"
 import { COMPANY_CONFIG } from "@/config/company"
-
-const TRUST_FEATURES = [
-  {
-    icon: Users,
-    title: "Stay Connected",
-    subtitle: "With Your Community",
-  },
-  {
-    icon: Calendar,
-    title: "Get Event Updates",
-    subtitle: "Be a Part of Events",
-  },
-  {
-    icon: CreditCard,
-    title: "Secure Payments",
-    subtitle: "Easy & Reliable",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Trusted Platform",
-    subtitle: "For Our Community",
-  },
-] as const
 
 const QUICK_MENU_ITEMS = [
   { label: "Members", icon: Users },
@@ -58,21 +35,30 @@ const INSTALL_STEPS = [
   {
     step: "1",
     icon: Download,
-    title: "Download Official APK",
-    description: `Tap "Download JSSG Community App" above to save ${APP_DOWNLOAD_CONFIG.apkFileName} on your Android phone.`,
+    title: "Download APK",
+    description: `Tap the Download button above to download the official JSSG Community APK.`,
   },
   {
     step: "2",
     icon: Settings,
-    title: "Allow App Installation",
-    description: 'Open the downloaded APK from your notifications or Downloads folder and allow "Install from this source" if prompted.',
+    title: "Allow Installation",
+    description: 'Open the downloaded APK and allow "Install from this source" if prompted.',
   },
   {
     step: "3",
     icon: CheckCircle2,
-    title: "Install & Stay Connected",
-    description: "Tap Install, open the JSSG Community app, and sign in with your registered community member details.",
+    title: "Install & Login",
+    description: "Install the app, open it, and sign in using your registered member credentials.",
   },
+] as const
+
+const DISCLAIMER_ITEMS = [
+  "Download the app only from the official JSSG website.",
+  "The app is intended for authorized JSSG community members and official community activities.",
+  "Keep your login credentials and OTPs confidential.",
+  "Use member information responsibly and do not share it with unauthorized individuals.",
+  "While reasonable security measures are in place, complete data security cannot be guaranteed. Report any suspicious activity to the JSSG administration.",
+  "JSSG reserves the right to update app features, permissions, and usage guidelines.",
 ] as const
 
 function GooglePlayLogo() {
@@ -261,6 +247,7 @@ function PhoneMockupShowcase() {
 
 export default function DownloadAppPage() {
   const [copied, setCopied] = useState(false)
+  const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false)
   const shareUrl = getShareableAppDownloadUrl()
 
   useEffect(() => {
@@ -328,12 +315,7 @@ export default function DownloadAppPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-8">
             {/* Left Content */}
             <div className="min-w-0 lg:col-span-6 text-center lg:text-left">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#E8D5B2] bg-[#F7EBCE]/90 px-3.5 py-1.5 text-xs font-semibold text-[#520C24] shadow-xs">
-                <Users className="size-3.5 text-[#7B1E38]" />
-                <span>Unity • Service • Spiritual Growth</span>
-              </div>
-
-              <h1 className="mt-5 font-serif-display text-3xl sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.08] text-[#4A0B1E]">
+              <h1 className="font-serif-display text-3xl sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.08] text-[#4A0B1E]">
                 JSSG Jain Community
                 <span className="block mt-1 font-sans font-extrabold text-[#DA9A22] tracking-tight">
                   Mobile App
@@ -419,26 +401,27 @@ export default function DownloadAppPage() {
         </div>
       </section>
 
-      {/* Overlapping Trust Feature Bar */}
+      {/* Overlapping Shareable Link Bar */}
       <section className="relative z-30 -mt-12 sm:-mt-16 px-4 sm:px-6 lg:px-10">
-        <div className="max-w-5xl mx-auto rounded-2xl border border-[#EFE5D5] bg-white p-4 sm:p-5 shadow-[0_14px_38px_rgba(43,30,22,0.08)]">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EFE5D5]">
-            {TRUST_FEATURES.map(({ icon: Icon, title, subtitle }) => (
-              <div key={title} className="flex items-center gap-3.5 py-3 sm:py-1.5 sm:px-4 first:pt-1 last:pb-1 sm:first:pl-2 sm:last:pr-2">
-                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#FAF1E2] text-[#6B1229]">
-                  <Icon className="size-5" />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-sm font-bold text-[#3D0A1B] leading-tight">{title}</h2>
-                  <p className="mt-0.5 text-xs text-[#7C6C5E] leading-snug">{subtitle}</p>
-                </div>
-              </div>
-            ))}
+        <div className="max-w-5xl mx-auto rounded-2xl border border-[#EFE5D5] bg-white p-5 sm:p-6 shadow-[0_14px_38px_rgba(43,30,22,0.08)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <p className="text-sm font-bold text-[#3D0A1B]">
+              Share this Download Page with Community Members
+            </p>
+            <p className="text-xs text-[#6E5A4F] break-all font-mono">{shareUrl}</p>
           </div>
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#520C24] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#3E081A]"
+          >
+            {copied ? <Check className="size-4 text-emerald-300" /> : <Copy className="size-4" />}
+            <span>{copied ? "Copied Link" : "Copy Download Link"}</span>
+          </button>
         </div>
       </section>
 
-      {/* Simple Android APK Installation Guide + Share Box */}
+      {/* Simple Android APK Installation Guide + Important Disclaimer */}
       <main className="flex-1 py-10 sm:py-14 px-4 sm:px-6 lg:px-10">
         <div className="max-w-5xl mx-auto space-y-8">
           <div className="text-center max-w-2xl mx-auto">
@@ -473,42 +456,62 @@ export default function DownloadAppPage() {
             ))}
           </div>
 
-          {/* Shareable Link Box for Members & Coordinators */}
-          <div className="rounded-2xl border border-[#E8D9C2] bg-[#F7F1E5] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="space-y-1 min-w-0">
-              <p className="text-sm font-bold text-[#3D0A1B]">
-                Share this Download Page with Community Members
-              </p>
-              <p className="text-xs text-[#6E5A4F] break-all font-mono">{shareUrl}</p>
-            </div>
+          {/* Collapsible Important Disclaimer Card */}
+          <div className="rounded-2xl border border-[#E8D9C2] bg-[#F7F1E5] shadow-[0_6px_20px_rgba(43,30,22,0.04)] overflow-hidden">
             <button
               type="button"
-              onClick={handleCopyLink}
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#520C24] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#3E081A]"
+              onClick={() => setIsDisclaimerOpen((prev) => !prev)}
+              aria-expanded={isDisclaimerOpen}
+              className="w-full p-5 sm:p-6 flex items-center justify-between gap-4 text-left transition-colors hover:bg-[#F3E9D6]/70"
             >
-              {copied ? <Check className="size-4 text-emerald-300" /> : <Copy className="size-4" />}
-              <span>{copied ? "Copied Link" : "Copy Download Link"}</span>
+              <span className="text-sm sm:text-base font-bold text-[#3D0A1B]">
+                Important Disclaimer
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className={`size-5 shrink-0 text-[#520C24] transition-transform duration-200 ${
+                  isDisclaimerOpen ? "rotate-90" : ""
+                }`}
+              />
             </button>
+
+            {isDisclaimerOpen && (
+              <div className="border-t border-[#E8D9C2] bg-white/75 px-5 py-4 sm:px-6 sm:py-5">
+                <ul className="space-y-2 text-xs sm:text-sm text-[#4A3A31] leading-relaxed list-disc pl-5 marker:text-[#6B1228]">
+                  {DISCLAIMER_ITEMS.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       </main>
 
       {/* Clean Public Footer (Zero Admin Links) */}
-      <footer className="border-t border-[#E8DFD1] bg-[#261B14] text-[#FAF6EE] py-6 px-4 sm:px-6 lg:px-10">
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#C9BD9A]">
-          <p>
-            © {new Date().getFullYear()} {COMPANY_CONFIG.name}. All rights reserved.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <a href={`tel:${COMPANY_CONFIG.phoneRaw}`} className="inline-flex items-center gap-1.5 hover:text-white">
-              <Phone className="size-3.5 text-[#C5A059]" />
-              <span>{COMPANY_CONFIG.phone}</span>
-            </a>
-            <a href={`mailto:${COMPANY_CONFIG.email}`} className="inline-flex items-center gap-1.5 hover:text-white">
+      <footer className="border-t border-[#E8DFD1] bg-[#261B14] text-[#FAF6EE] py-7 px-4 sm:px-6 lg:px-10">
+        <div className="max-w-5xl mx-auto flex flex-col items-center justify-center text-center gap-3 text-xs text-[#C9BD9A]">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-[#FAF6EE]">
+              Need Help or Technical Support?
+            </p>
+            <p className="text-[#D8CBB8]">
+              For any app-related issues, queries, or assistance, please contact:
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <a href="mailto:hello@techquitoes.com" className="inline-flex items-center gap-1.5 hover:text-white">
               <Mail className="size-3.5 text-[#C5A059]" />
-              <span>{COMPANY_CONFIG.email}</span>
+              <span>Email: hello@techquitoes.com</span>
+            </a>
+            <a href="tel:+917889822746" className="inline-flex items-center gap-1.5 hover:text-white">
+              <Phone className="size-3.5 text-[#C5A059]" />
+              <span>WhatsApp / Call: +91 78898 22746</span>
             </a>
           </div>
+          <p className="pt-1 text-[#C9BD9A]/85">
+            © 2026 Jain Social Groups Federation. All rights reserved.
+          </p>
         </div>
       </footer>
     </div>
