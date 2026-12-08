@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import { ArrowRight, Download, Eye, EyeOff, KeyRound, Lock, Mail } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { APP_DOWNLOAD_CONFIG } from "@/config/appDownload"
 import { useAuth } from "@/lib/auth"
 import { getErrorMessage } from "@/lib/apiClient"
 import { useLanguage } from "@/lib/language"
@@ -20,7 +20,6 @@ export default function LoginPage() {
 
   const [identifier, setIdentifier] = useState("")
   const [password, setPassword] = useState("")
-  const [rememberMe, setRememberMe] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState<{ identifier?: string; password?: string }>({})
@@ -49,7 +48,7 @@ export default function LoginPage() {
 
     setLoading(true)
     try {
-      const user = await signIn({ identifier, password, rememberMe })
+      const user = await signIn({ identifier, password })
       setPassword("")
       toast.success(t("Logged in successfully"), {
         description: t("Signed in as {name}", { name: user.full_name }),
@@ -160,32 +159,6 @@ export default function LoginPage() {
           )}
         </div>
 
-        {/* Remember me & Forgot password */}
-        <div className="flex items-center justify-between pt-0 lg:pt-1">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="remember"
-              checked={rememberMe}
-              onCheckedChange={(checked) => setRememberMe(Boolean(checked))}
-              className="border-[#D0C5B4] data-[state=checked]:bg-[#422E22] data-[state=checked]:border-[#422E22]"
-            />
-            <Label htmlFor="remember" className="cursor-pointer text-xs text-[#6B5A4B]">
-              {t("Remember me")}
-            </Label>
-          </div>
-          <button
-            type="button"
-            className="text-xs font-medium text-[#6B5A4B] underline-offset-4 hover:underline hover:text-[#2B1E16]"
-            onClick={() =>
-              toast.info(t("Password reset"), {
-                description: t("Password reset will be available soon"),
-              })
-            }
-          >
-            {t("Forgot password?")}
-          </button>
-        </div>
-
         {/* Submit button */}
         <Button
           type="submit"
@@ -208,14 +181,14 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        {/* Lotus Divider with Horizontal Accents (matches screenshot) */}
+        {/* Lotus Divider with Horizontal Accents */}
         <div className="pt-1.5 lg:pt-4 flex items-center justify-center gap-3 text-[#C5A059]">
           <span className="h-px w-10 bg-[#C5A059]/40" />
           <LotusIcon className="size-4 text-[#C5A059]" />
           <span className="h-px w-10 bg-[#C5A059]/40" />
         </div>
 
-        {/* Download JSSG Community App Card */}
+        {/* Dedicated Public App Download Page Card */}
         <div className="mt-1.5 lg:mt-3 rounded-xl lg:rounded-2xl border border-[#EFE5D5] bg-[#FAF5EC]/90 p-2.5 sm:p-3 lg:p-4 shadow-[0_2px_8px_rgba(43,30,22,0.03)]">
           <div className="flex items-center gap-2.5 lg:gap-3.5">
             {/* Phone Mockup Graphic */}
@@ -236,7 +209,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {/* App Info & Download Button */}
+            {/* App Info & Public Download Page Link */}
             <div className="flex-1 min-w-0">
               <h3 className="text-xs sm:text-[13px] font-bold text-[#5A1C29] leading-tight">
                 {t("Download JSSG Community App")}
@@ -244,14 +217,13 @@ export default function LoginPage() {
               <p className="mt-0.5 text-[10px] sm:text-[11px] text-[#7C6C5E] leading-snug">
                 {t("Stay Connected. Anytime. Anywhere.")}
               </p>
-              <a
-                href="https://admin.jssg.cloud/JSSG_installation_(05-12-2026).apk"
-                download="JSSG_installation_(05-12-2026).apk"
+              <Link
+                to={APP_DOWNLOAD_CONFIG.route}
                 className="mt-1.5 lg:mt-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#5A1C29] px-3 py-1 lg:px-3.5 lg:py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#43141E] active:scale-[0.98]"
               >
                 <Download className="size-3.5 stroke-[2.5]" />
-                <span>{t("Download APK")}</span>
-              </a>
+                <span>{t("Open Download Page")}</span>
+              </Link>
             </div>
           </div>
         </div>

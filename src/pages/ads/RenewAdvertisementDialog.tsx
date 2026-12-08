@@ -262,10 +262,10 @@ export function RenewAdvertisementDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[95vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2 text-blue-600">
-            <RotateCcw className="size-5" />
+            <RotateCcw className="size-5 shrink-0" />
             <DialogTitle className="text-lg">Renew Advertisement / विज्ञापन नवीनीकरण</DialogTitle>
           </div>
           <DialogDescription>
@@ -275,18 +275,18 @@ export function RenewAdvertisementDialog({
 
         <form onSubmit={handleRenewSubmit} className="space-y-4 pt-2">
           {/* Ad Info Summary Card */}
-          <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-xs space-y-1.5">
-            <div className="flex justify-between items-center">
-              <span className="font-semibold text-foreground text-sm">{ad.title}</span>
-              <Badge variant="outline" className="font-mono text-[11px]">
+          <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-foreground text-sm min-w-0 break-words">{ad.title}</span>
+              <Badge variant="outline" className="font-mono text-[11px] shrink-0">
                 {ad.placement || "HOME_BANNER"}
               </Badge>
             </div>
-            <div className="flex justify-between text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-muted-foreground">
               <span>Advertiser: {ad.person_name || ad.personName || "N/A"}</span>
               <span>Group: {ad.group_name || ad.postBy || "General"}</span>
             </div>
-            <div className="flex justify-between pt-1 border-t border-border/60">
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/60">
               <span className="text-muted-foreground">Previous Expiry:</span>
               <span className="font-medium text-amber-600 dark:text-amber-400">
                 {ad.end_date ? formatDate(ad.end_date) : "N/A"}
@@ -345,7 +345,7 @@ export function RenewAdvertisementDialog({
           <div className="rounded-lg border-2 border-dashed border-blue-500/70 bg-blue-50/50 p-3.5 flex items-center justify-between dark:bg-blue-950/20">
             <div>
               <p className="text-xs font-semibold text-blue-900 dark:text-blue-300">
-                Renewal Fee ({subscriptionMonths} Months):
+                Renewal Fee ({subscriptionMonths} {subscriptionMonths === 1 ? "Month" : "Months"}):
               </p>
               <p className="text-[11px] text-muted-foreground">
                 Rates as per federation approved subscription amount
@@ -484,7 +484,7 @@ export function RenewAdvertisementDialog({
             </div>
           )}
 
-          <DialogFooter className="pt-2">
+          <DialogFooter className="mt-2">
             <Button
               type="button"
               variant="outline"

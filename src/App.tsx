@@ -4,10 +4,12 @@ import { AdminLayout } from "@/layouts/AdminLayout"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AuthProvider, RequireAdmin } from "@/lib/auth"
 import { NotificationProvider } from "@/lib/notifications"
+import { APP_DOWNLOAD_CONFIG } from "@/config/appDownload"
 
 const AuthLayout = lazy(() => import("@/pages/auth/AuthLayout"))
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"))
 const SignupPage = lazy(() => import("@/pages/auth/SignupPage"))
+const DownloadAppPage = lazy(() => import("@/pages/public/DownloadAppPage"))
 
 const PublicLegalLayout = lazy(() =>
   import("@/layouts/PublicLegalLayout").then((m) => ({ default: m.PublicLegalLayout }))
@@ -111,6 +113,18 @@ export default function App() {
               }
             />
           </Route>
+
+          {/* Public Standalone Mobile App Download Page (kept separate from Admin Login) */}
+          <Route
+            path={APP_DOWNLOAD_CONFIG.route}
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <DownloadAppPage />
+              </Suspense>
+            }
+          />
+          <Route path="/download" element={<Navigate to={APP_DOWNLOAD_CONFIG.route} replace />} />
+          <Route path="/app" element={<Navigate to={APP_DOWNLOAD_CONFIG.route} replace />} />
 
           {/* Public Legal & Compliance Routes (Required for Razorpay merchant activation) */}
           <Route

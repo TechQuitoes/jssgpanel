@@ -38,7 +38,7 @@ export function SubscriptionPlanSelector({
       value={String(value)}
       onValueChange={(next) => onChange(Number(next))}
       disabled={disabled}
-      className="grid gap-3 px-1 pt-2 sm:grid-cols-3"
+      className="grid gap-3 px-1 pt-3 sm:grid-cols-3"
     >
       {plans.map((plan) => {
         const selected = plan.months === value
@@ -47,7 +47,7 @@ export function SubscriptionPlanSelector({
           <label
             key={plan.months}
             className={cn(
-              "relative flex cursor-pointer flex-col rounded-2xl border-2 p-4 transition-all duration-200",
+              "relative flex min-w-0 cursor-pointer flex-col rounded-2xl border-2 p-4 pt-5 transition-all duration-200",
               selected
                 ? "border-emerald-600 bg-emerald-50 shadow-[0_10px_28px_-16px_rgba(5,150,105,0.55)]"
                 : "border-border/70 bg-card hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-emerald-50/30 hover:shadow-sm",
@@ -55,7 +55,7 @@ export function SubscriptionPlanSelector({
             )}
           >
             {popular && (
-              <span className="absolute -top-2.5 right-3 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm ring-2 ring-background">
+              <span className="absolute -top-2.5 right-3 whitespace-nowrap rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm ring-2 ring-background">
                 Most Popular
               </span>
             )}
@@ -75,7 +75,7 @@ export function SubscriptionPlanSelector({
               </span>
             </span>
 
-            <span className="mt-3 text-2xl font-semibold tracking-tight text-foreground">
+            <span className="mt-3 text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-foreground">
               {formatPlanPrice(plan)}
             </span>
             <span className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
