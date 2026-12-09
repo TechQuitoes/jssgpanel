@@ -16,10 +16,18 @@ import { getCollectionSummary, getMonthlyCollections, getGroupPaymentStatus } fr
 import { getFeeOutstandingReport, type FeeOutstandingRow } from "@/services/api/reports"
 
 export default function PaymentReportsPage() {
-  const summary = useData(useCallback(() => getCollectionSummary(), []))
-  const monthly = useData(useCallback(() => getMonthlyCollections(), []))
-  const outstanding = useData(useCallback(() => getFeeOutstandingReport(), []))
-  const status = useData(useCallback(() => getGroupPaymentStatus(), []))
+  const summary = useData(useCallback(() => getCollectionSummary(), []), 0, {
+    key: "payments:report-collection-summary",
+  })
+  const monthly = useData(useCallback(() => getMonthlyCollections(), []), 0, {
+    key: "payments:report-monthly-collections",
+  })
+  const outstanding = useData(useCallback(() => getFeeOutstandingReport(), []), 0, {
+    key: "payments:report-fee-outstanding",
+  })
+  const status = useData(useCallback(() => getGroupPaymentStatus(), []), 0, {
+    key: "payments:report-group-status",
+  })
 
   const cols: Column<FeeOutstandingRow>[] = [
     { id: "group", header: "Group", cell: (r) => <span className="font-medium">{r.group}</span> },

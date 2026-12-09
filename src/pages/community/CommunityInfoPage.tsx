@@ -30,7 +30,7 @@ const DEFAULT_FORM: CommunityInfoInput = {
 }
 
 export default function CommunityInfoPage() {
-  const info = useData(useCallback(() => getCommunityInfo(), []))
+  const info = useData(useCallback(() => getCommunityInfo(), []), 0, { key: "community:info" })
   const [dialog, setDialog] = useState<{ open: boolean; editing: CommunityInfo | null }>({ open: false, editing: null })
   const [deleting, setDeleting] = useState<CommunityInfo | null>(null)
   const [saving, setSaving] = useState(false)

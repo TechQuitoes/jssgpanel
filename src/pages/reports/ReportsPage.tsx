@@ -74,7 +74,7 @@ export default function ReportsPage() {
 }
 
 function DirectoryReport() {
-  const data = useData(useCallback(() => getDirectory(), []))
+  const data = useData(useCallback(() => getDirectory(), []), 0, { key: "reports:directory" })
   const cols: Column<DirectoryRow>[] = [
     { id: "regNo", header: "Reg No", cell: (r) => r.regNo },
     { id: "name", header: "Name", cell: (r) => <span className="font-medium">{r.name}</span> },
@@ -114,7 +114,9 @@ function DirectoryReport() {
 }
 
 function GroupSummaryReport() {
-  const data = useData(useCallback(() => getGroupSummary(), []))
+  const data = useData(useCallback(() => getGroupSummary(), []), 0, {
+    key: "reports:group-summary",
+  })
   const cols: Column<GroupSummaryRow>[] = [
     {
       id: "group",
@@ -169,7 +171,9 @@ function GroupSummaryReport() {
 }
 
 function OutstandingReport() {
-  const data = useData(useCallback(() => getFeeOutstandingReport(), []))
+  const data = useData(useCallback(() => getFeeOutstandingReport(), []), 0, {
+    key: "reports:fee-outstanding",
+  })
   const totalOutstanding = (data.data ?? []).reduce((sum, r) => sum + r.outstanding, 0)
   const cols: Column<FeeOutstandingRow>[] = [
     { id: "group", header: "Group", cell: (r) => <span className="font-medium">{r.group}</span> },

@@ -130,19 +130,24 @@ export default function PostHoldersPage() {
       () => getTrustees({ page, pageSize: PAGE_SIZE, query, groupId }),
       [page, query, groupId]
     ),
-    [page, query, groupId, version]
+    [page, query, groupId, version],
+    { key: "trustees:list" }
   )
   // The seats carry the term of every post holder; a trustee without a seat is
   // still a post holder (their designation is enough).
   const seats = useData(
     useCallback(() => getAllBoardSeats(groupId || undefined), [groupId]),
-    [groupId, version]
+    [groupId, version],
+    { key: "trustees:board-seats" }
   )
   const counts = useData(
     useCallback(() => getTrusteeCounts({ query, groupId }), [query, groupId]),
-    [query, groupId, version]
+    [query, groupId, version],
+    { key: "trustees:counts" }
   )
-  const groups = useData(useCallback(() => getGroups(), []), version)
+  const groups = useData(useCallback(() => getGroups(), []), version, {
+    key: "groups:post-holders",
+  })
 
   const groupMap = useMemo(
     () =>

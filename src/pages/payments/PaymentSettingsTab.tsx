@@ -32,7 +32,9 @@ const DEFAULT_SETTINGS: PaymentSettings = {
 }
 
 export function PaymentSettingsTab({ onSettingsUpdated }: { onSettingsUpdated?: () => void }) {
-  const settingsData = useData(useCallback(() => getPaymentSettings(), []))
+  const settingsData = useData(useCallback(() => getPaymentSettings(), []), 0, {
+    key: "payments:settings",
+  })
   const [form, setForm] = useState<PaymentSettings>(DEFAULT_SETTINGS)
   const [saving, setSaving] = useState(false)
 

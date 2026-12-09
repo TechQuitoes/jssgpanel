@@ -33,7 +33,7 @@ const DEFAULT_FORM: AnnouncementInput = {
 }
 
 export default function NewsPage() {
-  const news = useData(useCallback(() => getAnnouncements(), []))
+  const news = useData(useCallback(() => getAnnouncements(), []), 0, { key: "news:announcements" })
   const [dialog, setDialog] = useState<{ open: boolean; editing: Announcement | null }>({ open: false, editing: null })
   const [deleting, setDeleting] = useState<Announcement | null>(null)
   const [saving, setSaving] = useState(false)

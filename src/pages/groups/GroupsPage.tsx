@@ -8,9 +8,9 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Settings2,
   Trash2,
   Upload,
-  UserPlus,
 } from "lucide-react"
 import { getErrorMessage } from "@/lib/apiClient"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -52,7 +52,7 @@ import {
   getMembers,
   updateMember,
 } from "@/services/api/members"
-import { GroupMembersDialog } from "./GroupMembersDialog"
+import { GroupMembersDialog, type GroupMembersTab } from "./GroupMembersDialog"
 import { GroupMembersInline } from "./GroupMembersInline"
 
 const PAGE_SIZE = 20
@@ -108,7 +108,8 @@ function GroupsPage() {
       const groups = await getAllGroups(true)
       return { groups, memberNames: [] }
     }, []),
-    version
+    version,
+    { key: "groups:directory" }
   )
 
   useEffect(() => {
@@ -117,7 +118,9 @@ function GroupsPage() {
     }
   }, [source.data?.groups])
 
-  const locations = useData(useCallback(() => getMemberLocations(), []))
+  const locations = useData(useCallback(() => getMemberLocations(), []), 0, {
+    key: "locations:member-options",
+  })
 
   const [dialog, setDialog] = useState<{ open: boolean; editing: GroupRecord | null }>({
     open: false,
@@ -126,7 +129,16 @@ function GroupsPage() {
   // The row being confirmed for deletion. `group` is null for a name that only
   // lives in member records, which is deleted by clearing that name.
   const [deleting, setDeleting] = useState<DirectoryGroup | null>(null)
-  const [membersOf, setMembersOf] = useState<GroupRecord | null>(null)
+  const [membersDialog, setMembersDialog] = useState<{
+    group: GroupRecord
+    initialTab: GroupMembersTab
+  } | null>(null)
+  const activeMembersGroup = useMemo(() => {
+    if (!membersDialog) return null
+    return (
+      (localGroups ?? []).find((g) => g.id === membersDialog.group.id) ?? membersDialog.group
+    )
+  }, [membersDialog, localGroups])
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [memberCounts, setMemberCounts] = useState<Record<string, number>>({})
   // A directory-only row while its real group is being created, so its row's
@@ -138,14 +150,15 @@ function GroupsPage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
 
-  const states = useData(useCallback(() => getGeoStates(), []))
+  const states = useData(useCallback(() => getGeoStates(), []), 0, { key: "geo:states" })
   const cities = useData(
     useCallback(async () => {
       const state = form.state?.trim()
       if (!state) return { state: "", items: [] as GeoCity[] }
       return { state, items: await getGeoStateCities(state) }
     }, [form.state]),
-    form.state
+    form.state,
+    { key: "geo:cities" }
   )
 
   const stateOptions = useMemo(() => {
@@ -521,7 +534,7 @@ function GroupsPage() {
       className: "text-right",
       // Every row gets the same three actions. A directory-only row (a name
       // members carry as free text) is materialized as a real group the first
-      // time Add Member or Edit is used, then the action runs against it.
+      // time Manage Members or Edit is used, then the action runs against it.
       cell: (row) => {
         const busy = busyKey === row.key
         const shared = {
@@ -534,11 +547,13 @@ function GroupsPage() {
               variant="ghost"
               size="icon-xs"
               {...shared}
-              onClick={() => withGroup(row, (group) => setMembersOf(group))}
-              aria-label="Add or manage members"
-              title="Add or manage members"
+              onClick={() =>
+                withGroup(row, (group) => setMembersDialog({ group, initialTab: "members" }))
+              }
+              aria-label="Manage members"
+              title="Manage members"
             >
-              {busy ? <Loader2 className="animate-spin" /> : <UserPlus />}
+              {busy ? <Loader2 className="animate-spin" /> : <Settings2 />}
             </Button>
             <Button
               variant="ghost"
@@ -647,13 +662,17 @@ function GroupsPage() {
             <GroupMembersInline
               groupId={group.id}
               admins={group.admins}
-              onManage={() => setMembersOf(group)}
+              onManage={() => setMembersDialog({ group, initialTab: "members" })}
+              onAdd={() => setMembersDialog({ group, initialTab: "add" })}
               reloadKey={version}
             />
           ) : (
             <GroupMembersInline
               groupName={row.name}
-              onManage={() => withGroup(row, (g) => setMembersOf(g))}
+              onManage={() =>
+                withGroup(row, (g) => setMembersDialog({ group: g, initialTab: "members" }))
+              }
+              onAdd={() => withGroup(row, (g) => setMembersDialog({ group: g, initialTab: "add" }))}
               reloadKey={version}
             />
           )
@@ -832,11 +851,12 @@ function GroupsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Keyed by group so the dialog's search and list reset per group. */}
+      {/* Keyed by group so the dialog's search and selections reset cleanly per group. */}
       <GroupMembersDialog
-        key={membersOf?.id ?? "closed"}
-        group={membersOf}
-        onOpenChange={(open) => !open && setMembersOf(null)}
+        key={activeMembersGroup ? `${activeMembersGroup.id}:${membersDialog?.initialTab}` : "closed"}
+        group={activeMembersGroup}
+        initialTab={membersDialog?.initialTab ?? "members"}
+        onOpenChange={(open) => !open && setMembersDialog(null)}
         onChanged={refresh}
       />
 

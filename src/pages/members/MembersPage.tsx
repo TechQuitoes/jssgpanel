@@ -55,9 +55,12 @@ export default function MembersPage() {
       () => getMembers({ page, pageSize: PAGE_SIZE, query, groupId }),
       [page, query, groupId]
     ),
-    [page, query, groupId, version]
+    [page, query, groupId, version],
+    { key: "members:list" }
   )
-  const counts = useData(useCallback(() => getMembershipCounts(), []), version)
+  const counts = useData(useCallback(() => getMembershipCounts(), []), version, {
+    key: "members:counts",
+  })
   const options = useData(
     useCallback(
       () =>
@@ -66,7 +69,8 @@ export default function MembersPage() {
         ),
       []
     ),
-    version
+    version,
+    { key: "members:filter-options" }
   )
 
   const [signInOpen, setSignInOpen] = useState(false)
@@ -378,6 +382,7 @@ export default function MembersPage() {
             m.business_designation,
             m.gender,
             m.blood_group,
+            m.spouse_blood_group,
             m.member_occupation,
             m.company_name,
             m.group_designation,

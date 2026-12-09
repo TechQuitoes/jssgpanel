@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { translate } from "@/lib/language"
 import { DEFAULT_STALE_TIME, memoryCache } from "@/lib/cache"
 
 export interface UseDataOptions<T> {
-  /** Optional custom cache key. If omitted, derived from loader signature and reloadKey. */
+  /** Resource-scoped cache key. Strongly recommended so minified builds never collide. */
   key?: string
   /** Time in ms before cached data is considered stale. Default: 5 minutes (300,000ms). */
   staleTime?: number
@@ -29,10 +29,13 @@ function serializeKey(keyPart: unknown): string {
   }
 }
 
-function deriveCacheKey(loader: () => Promise<unknown>, reloadKey: unknown): string {
-  const loaderStr = loader.toString().replace(/\s+/g, " ").trim()
+function deriveCacheKey(instanceId: string, reloadKey: unknown, explicitKey?: string): string {
   const reloadStr = serializeKey(reloadKey)
-  return `useData::${loaderStr}::${reloadStr}`
+  if (explicitKey) {
+    return `${explicitKey}::${reloadStr}`
+  }
+  // Never derive keys from `loader.toString()`, which collides across chunks after minification.
+  return `useData::${instanceId}::${reloadStr}`
 }
 
 export function useData<T>(
@@ -48,7 +51,8 @@ export function useData<T>(
     initialData,
   } = opts
 
-  const cacheKey = explicitKey || deriveCacheKey(loader, reloadKey)
+  const instanceId = useId()
+  const cacheKey = deriveCacheKey(instanceId, reloadKey, explicitKey)
 
   // Initialize state synchronously from cache.
   // Also derive from cache when cacheKey changes (e.g. pagination) for 0 ms transitions.

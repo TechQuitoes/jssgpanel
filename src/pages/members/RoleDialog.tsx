@@ -36,7 +36,11 @@ interface RoleDialogProps {
 
 export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
   // Keyed by member id by the parent, so the state starts from that member.
-  const groups = useData(useCallback(() => getGroupOptions().catch(() => [] as GroupOption[]), []))
+  const groups = useData(
+    useCallback(() => getGroupOptions().catch(() => [] as GroupOption[]), []),
+    0,
+    { key: "groups:role-options" }
+  )
 
   const [roleName, setRoleName] = useState(member?.user?.role?.name ?? "MEMBER")
 

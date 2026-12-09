@@ -16,8 +16,8 @@ import { getCities, getGroupsByCity, updateCity } from "@/services/api/locations
 import { getGroups } from "@/services/api/groups"
 
 export default function LocationsPage() {
-  const cities = useData(useCallback(() => getCities(), []))
-  const groups = useData(useCallback(() => getGroups(), []))
+  const cities = useData(useCallback(() => getCities(), []), 0, { key: "locations:cities" })
+  const groups = useData(useCallback(() => getGroups(), []), 0, { key: "groups:locations" })
   const [editing, setEditing] = useState<City | null>(null)
   const [viewCity, setViewCity] = useState<City | null>(null)
   const [viewGroups, setViewGroups] = useState<{ loading: boolean; data: unknown[] }>({ loading: false, data: [] })

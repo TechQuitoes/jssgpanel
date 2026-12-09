@@ -1,7 +1,30 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Loader2, Search, ShieldCheck, ShieldPlus, UserPlus, X } from "lucide-react"
+import {
+  AlertTriangle,
+  Loader2,
+  Search,
+  ShieldCheck,
+  ShieldOff,
+  ShieldPlus,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react"
 import { getErrorMessage } from "@/lib/apiClient"
+import { memoryCache } from "@/lib/cache"
+import { initials } from "@/lib/format"
+import { useLanguage } from "@/lib/language"
+import { useData } from "@/lib/useData"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -15,10 +38,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useData } from "@/lib/useData"
-import { useLanguage } from "@/lib/language"
-import { initials } from "@/lib/format"
-import type { GroupAdmin, GroupMember, GroupRecord, MemberRecord } from "@/types"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   addGroupAdmin,
   addGroupMember,
@@ -26,22 +46,53 @@ import {
   getGroupMembers,
   removeGroupAdmin,
   removeGroupMember,
+  type GroupMemberListResult,
 } from "@/services/api/groups"
-import { getMembers, getMember } from "@/services/api/members"
+import { getMember, getMembers } from "@/services/api/members"
+import type { GroupAdmin, GroupMember, GroupRecord, MemberRecord } from "@/types"
+
+export type GroupMembersTab = "members" | "add"
 
 interface GroupMembersDialogProps {
   group: GroupRecord | null
+  initialTab?: GroupMembersTab
   onOpenChange: (open: boolean) => void
-  /** Called after any add/remove so the page can reload its group list. */
+  /** Called after any add/remove/role change so the page can reload its group list. */
   onChanged: () => void
 }
 
-function describeError(error: unknown, fallback: string): { message: string; description?: string } {
-  return { message: getErrorMessage(error, fallback) }
+type ConfirmAction =
+  | { kind: "make_admin"; member: GroupMember }
+  | { kind: "revoke_admin"; admin: GroupAdmin; isInGroup: boolean }
+  | {
+      kind: "remove_member"
+      member: GroupMember
+      matchedAdmin: GroupAdmin | null
+      isGroupAdmin: boolean
+    }
+  | { kind: "remove_members_bulk"; members: GroupMember[]; adminNames: string[] }
+
+async function getAllGroupMembers(groupId: string): Promise<GroupMemberListResult> {
+  const first = await getGroupMembers(groupId, { page: 1, pageSize: 100 })
+  if (first.totalPages <= 1) return first
+  const all = [...first.members]
+  for (let page = 2; page <= first.totalPages; page += 1) {
+    const next = await getGroupMembers(groupId, { page, pageSize: 100 })
+    all.push(...next.members)
+  }
+  return { ...first, members: all }
+}
+
+function normalizePhone(phone?: string | null): string {
+  return (phone ?? "").replace(/\D/g, "").slice(-10)
 }
 
 function memberPhoto(member: GroupMember | MemberRecord): string | null {
-  return member.profile_photo_url || ("member_photo_link" in member ? member.member_photo_link : null) || null
+  return (
+    member.profile_photo_url ||
+    ("member_photo_link" in member ? member.member_photo_link : null) ||
+    null
+  )
 }
 
 function memberSubtitle(member: GroupMember | MemberRecord): string {
@@ -55,20 +106,117 @@ function memberSubtitle(member: GroupMember | MemberRecord): string {
   return "—"
 }
 
-export function GroupMembersDialog({ group, onOpenChange, onChanged }: GroupMembersDialogProps) {
+function matchesSearch(member: GroupMember | MemberRecord, needle: string): boolean {
+  if (!needle) return true
+  const haystack = [
+    member.full_name,
+    member.contact_phone,
+    "phone_number" in member ? member.phone_number : null,
+    member.contact_email,
+    "email" in member ? member.email : null,
+    member.membership_number,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+  return haystack.includes(needle)
+}
+
+/** Find the GroupAdmin record corresponding to a group member. */
+function findMatchingAdmin(
+  member: GroupMember | MemberRecord,
+  admins: GroupAdmin[]
+): GroupAdmin | null {
+  if (admins.length === 0) return null
+  if (member.user_id) {
+    const byUserId = admins.find((a) => a.id === member.user_id)
+    if (byUserId) return byUserId
+  }
+  const byId = admins.find((a) => a.id === member.id)
+  if (byId) return byId
+
+  const directRole =
+    ("role" in member ? member.role : null) ||
+    ("role_name" in member ? member.role_name : null)
+  if (directRole === "GROUP_ADMIN") {
+    const memberPhone = normalizePhone(
+      ("phone_number" in member ? member.phone_number : null) || member.contact_phone
+    )
+    if (memberPhone) {
+      const byPhone = admins.find((a) => normalizePhone(a.phone_number) === memberPhone)
+      if (byPhone) return byPhone
+    }
+    const nameLower = member.full_name.trim().toLowerCase()
+    const nameMatches = admins.filter((a) => a.full_name.trim().toLowerCase() === nameLower)
+    if (nameMatches.length === 1) return nameMatches[0]
+  }
+  return null
+}
+
+function memberRole(member: GroupMember | MemberRecord, admins: GroupAdmin[]): string | null {
+  const directRole =
+    ("role" in member ? member.role : null) ||
+    ("role_name" in member ? member.role_name : null)
+  if (directRole === "SUPER_ADMIN") return "SUPER_ADMIN"
+  const userRole = "user" in member ? member.user?.role?.name : null
+  if (userRole === "SUPER_ADMIN") return "SUPER_ADMIN"
+  if (directRole === "GROUP_ADMIN" || userRole === "GROUP_ADMIN") return "GROUP_ADMIN"
+  if (findMatchingAdmin(member, admins)) return "GROUP_ADMIN"
+  return directRole || userRole || null
+}
+
+export function GroupMembersDialog({
+  group,
+  initialTab = "members",
+  onOpenChange,
+  onChanged,
+}: GroupMembersDialogProps) {
   const { h } = useLanguage()
   const groupId = group?.id ?? ""
+
+  const [activeTab, setActiveTab] = useState<GroupMembersTab>(initialTab)
   const [version, setVersion] = useState(0)
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [adminBusyId, setAdminBusyId] = useState<string | null>(null)
-  const [memberAdminBusyId, setMemberAdminBusyId] = useState<string | null>(null)
-  // The dialog remounts per group (the parent keys it), so this starts from the
-  // group's admins and is kept in sync as admins are added, removed, or re-fetched.
-  const [admins, setAdmins] = useState<GroupAdmin[]>(() => group?.admins ?? [])
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [optimisticAdmins, setOptimisticAdmins] = useState<{
+    version: number
+    added: GroupAdmin[]
+    removedIds: Set<string>
+  }>({ version: -1, added: [], removedIds: new Set() })
+
+  // Search inputs per tab
+  const [memberSearch, setMemberSearch] = useState("")
+  const [addSearchInput, setAddSearchInput] = useState("")
+  const [addQuery, setAddQuery] = useState("")
+
+  // Multi-select state for bulk remove and bulk add (persists across searches)
+  const [selectedToRemove, setSelectedToRemove] = useState<Set<string>>(new Set())
+  const [selectedToAdd, setSelectedToAdd] = useState<Map<string, MemberRecord>>(new Map())
+
+  // Progressive full-directory loading for the Add Members tab
+  const [directoryMembers, setDirectoryMembers] = useState<MemberRecord[]>([])
+  const [directoryTotal, setDirectoryTotal] = useState<number>(0)
+  const [directoryLoading, setDirectoryLoading] = useState(false)
+  const [directoryLoadingMore, setDirectoryLoadingMore] = useState(false)
+  const [directoryAllLoaded, setDirectoryAllLoaded] = useState(false)
+  const [directoryError, setDirectoryError] = useState<string | null>(null)
+  const directoryLoadedForGroupRef = useRef<string>("")
+
+  // Backend search fallback when full directory is still loading or very large
+  const [searchState, setSearchState] = useState<{ query: string; items: MemberRecord[] } | null>(
+    null
+  )
+
+  // Busy & confirmation states
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
   const [addingBulk, setAddingBulk] = useState(false)
-  const [searchInput, setSearchInput] = useState("")
-  const [query, setQuery] = useState("")
+  const [rowBusyId, setRowBusyId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setAddQuery(addSearchInput.trim())
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [addSearchInput])
 
   const remoteAdmins = useData(
     useCallback(
@@ -82,171 +230,333 @@ export function GroupMembersDialog({ group, onOpenChange, onChanged }: GroupMemb
     { key: `group-admins:${groupId}:${version}` }
   )
 
-  useEffect(() => {
-    if (remoteAdmins.data) {
-      setAdmins(remoteAdmins.data)
-    }
-  }, [remoteAdmins.data])
-
   const members = useData(
-    useCallback(() => getGroupMembers(groupId, { pageSize: 100 }), [groupId]),
+    useCallback(
+      () =>
+        groupId
+          ? getAllGroupMembers(groupId)
+          : Promise.resolve({ members: [], total: 0, page: 1, pageSize: 100, totalPages: 1 }),
+      [groupId]
+    ),
     [groupId, version],
-    { key: `group-members:${groupId}:${version}` }
-  )
-  // The whole directory is listed, not only search hits: typing narrows it.
-  const directory = useData(
-    useCallback(() => getMembers({ query, pageSize: 100 }), [query]),
-    [query, version]
+    { key: `group-members-all:${groupId}:${version}` }
   )
 
+  // Load all directory members progressively so the user can browse and pick anyone.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery(searchInput.trim())
-      // A new search shows a different list, so drop selections that scrolled out.
-      setSelected(new Set())
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [searchInput])
+    if (!groupId || activeTab !== "add") return
+    if (directoryLoadedForGroupRef.current === groupId) return
+
+    let cancelled = false
+
+    const loadDirectory = async () => {
+      setDirectoryLoading(true)
+      setDirectoryError(null)
+      setDirectoryAllLoaded(false)
+      try {
+        const first = await getMembers({ page: 1, pageSize: 100 })
+        if (cancelled) return
+        setDirectoryMembers(first.members)
+        setDirectoryTotal(first.total)
+        setDirectoryLoading(false)
+
+        if (first.totalPages <= 1) {
+          directoryLoadedForGroupRef.current = groupId
+          setDirectoryAllLoaded(true)
+          return
+        }
+
+        setDirectoryLoadingMore(true)
+        const accumulated = [...first.members]
+        const batchSize = 4
+        for (let start = 2; start <= first.totalPages; start += batchSize) {
+          if (cancelled) return
+          const pages: number[] = []
+          for (let p = start; p < start + batchSize && p <= first.totalPages; p += 1) {
+            pages.push(p)
+          }
+          const results = await Promise.all(
+            pages.map((p) => getMembers({ page: p, pageSize: 100 }))
+          )
+          if (cancelled) return
+          for (const res of results) {
+            accumulated.push(...res.members)
+          }
+          setDirectoryMembers([...accumulated])
+        }
+        if (!cancelled) {
+          directoryLoadedForGroupRef.current = groupId
+          setDirectoryAllLoaded(true)
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setDirectoryError(getErrorMessage(error, "Could not load directory members."))
+          setDirectoryLoading(false)
+        }
+      } finally {
+        if (!cancelled) {
+          setDirectoryLoadingMore(false)
+        }
+      }
+    }
+
+    loadDirectory()
+    return () => {
+      cancelled = true
+    }
+  }, [groupId, activeTab])
+
+  // If the user searches before all pages finish loading, also query backend directly.
+  useEffect(() => {
+    if (activeTab !== "add" || !addQuery || directoryAllLoaded) {
+      return
+    }
+    let cancelled = false
+    getMembers({ query: addQuery, pageSize: 100 })
+      .then((res) => {
+        if (!cancelled) setSearchState({ query: addQuery, items: res.members })
+      })
+      .catch(() => {
+        if (!cancelled) setSearchState({ query: addQuery, items: [] })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab, addQuery, directoryAllLoaded])
+
+  const searchLoading =
+    activeTab === "add" && !!addQuery && !directoryAllLoaded && searchState?.query !== addQuery
+  const searchResults =
+    activeTab === "add" && addQuery && !directoryAllLoaded && searchState?.query === addQuery
+      ? searchState.items
+      : null
+
+  const effectiveAdmins = useMemo(() => {
+    const baseList = remoteAdmins.data ?? group?.admins ?? []
+    const map = new Map<string, GroupAdmin>()
+    for (const a of baseList) {
+      if (a?.id) {
+        map.set(a.id, { ...a })
+      }
+    }
+    if (optimisticAdmins.version === version) {
+      for (const id of optimisticAdmins.removedIds) {
+        map.delete(id)
+      }
+      for (const a of optimisticAdmins.added) {
+        if (a?.id) map.set(a.id, { ...a })
+      }
+    }
+    return Array.from(map.values())
+  }, [remoteAdmins.data, group?.admins, optimisticAdmins, version])
+
+  const groupMembers = useMemo(() => members.data?.members ?? [], [members.data?.members])
+  const inGroupIds = useMemo(() => new Set(groupMembers.map((m) => m.id)), [groupMembers])
 
   const refresh = () => {
+    memoryCache.invalidate("groups")
     setVersion((v) => v + 1)
     onChanged()
   }
 
-  const inGroup = new Set((members.data?.members ?? []).map((m) => m.id))
+  /**
+   * Resolves the admin ID for a member (fetching member detail if `user_id` is omitted),
+   * removes the Group Admin role FIRST if present, and then removes the member from the group.
+   */
+  const removeMemberSafely = async (targetGroupId: string, member: GroupMember) => {
+    let adminMatch = findMatchingAdmin(member, effectiveAdmins)
+    if (!adminMatch && effectiveAdmins.length > 0 && !member.user_id) {
+      try {
+        const detail = await getMember(member.id)
+        if (detail.user_id) {
+          adminMatch = effectiveAdmins.find((a) => a.id === detail.user_id) ?? null
+        }
+      } catch {
+        // Proceed with best-known match if member detail lookup fails.
+      }
+    }
 
-  const addSelected = async () => {
-    if (!group || selected.size === 0) return
-    setAddingBulk(true)
+    if (adminMatch) {
+      await removeGroupAdmin(targetGroupId, adminMatch.id)
+      setOptimisticAdmins((prev) => {
+        const removedIds = new Set(prev.version === version ? prev.removedIds : [])
+        removedIds.add(adminMatch.id)
+        return {
+          version,
+          added: prev.version === version ? prev.added.filter((a) => a.id !== adminMatch.id) : [],
+          removedIds,
+        }
+      })
+    }
+
+    await removeGroupMember(targetGroupId, member.id)
+  }
+
+  const executeMakeAdmin = async (member: GroupMember) => {
+    if (!group) return
+    setConfirmBusy(true)
+    setRowBusyId(member.id)
+    try {
+      const userId = member.user_id ?? (await getMember(member.id)).user_id
+      if (!userId) {
+        toast.error(`${member.full_name} has no linked login account to make a group admin.`)
+        return
+      }
+      await addGroupAdmin(group.id, userId)
+      toast.success(`${member.full_name} is now a group admin`)
+      const newAdmin: GroupAdmin = {
+        id: userId,
+        full_name: member.full_name,
+        email: member.contact_email ?? null,
+        phone_number: member.contact_phone ?? null,
+        is_active: true,
+      }
+      setOptimisticAdmins((prev) => {
+        const added = prev.version === version ? [...prev.added] : []
+        if (!added.some((a) => a.id === userId)) added.push(newAdmin)
+        const removedIds = new Set(prev.version === version ? prev.removedIds : [])
+        removedIds.delete(userId)
+        return { version, added, removedIds }
+      })
+      setConfirmAction(null)
+      refresh()
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not make the member a group admin."))
+    } finally {
+      setConfirmBusy(false)
+      setRowBusyId(null)
+    }
+  }
+
+  const executeRevokeAdmin = async (admin: GroupAdmin) => {
+    if (!group) return
+    setConfirmBusy(true)
+    setRowBusyId(admin.id)
+    try {
+      await removeGroupAdmin(group.id, admin.id)
+      toast.success(`${admin.full_name} is no longer a group admin`)
+      setOptimisticAdmins((prev) => {
+        const removedIds = new Set(prev.version === version ? prev.removedIds : [])
+        removedIds.add(admin.id)
+        return {
+          version,
+          added: prev.version === version ? prev.added.filter((a) => a.id !== admin.id) : [],
+          removedIds,
+        }
+      })
+      setConfirmAction(null)
+      refresh()
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not remove the group admin."))
+    } finally {
+      setConfirmBusy(false)
+      setRowBusyId(null)
+    }
+  }
+
+  const executeRemoveSingleMember = async (member: GroupMember) => {
+    if (!group) return
+    setConfirmBusy(true)
+    setRowBusyId(member.id)
+    try {
+      await removeMemberSafely(group.id, member)
+      toast.success(`${member.full_name} removed from ${group.name}`)
+      setSelectedToRemove((prev) => {
+        const next = new Set(prev)
+        next.delete(member.id)
+        return next
+      })
+      setConfirmAction(null)
+      refresh()
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not remove the member."))
+    } finally {
+      setConfirmBusy(false)
+      setRowBusyId(null)
+    }
+  }
+
+  const executeRemoveBulk = async (targets: GroupMember[]) => {
+    if (!group || targets.length === 0) return
+    setConfirmBusy(true)
     try {
       const results = await Promise.allSettled(
-        [...selected].map((id) => addGroupMember(group.id, id))
+        targets.map((member) => removeMemberSafely(group.id, member))
       )
-      const added = results.filter((r) => r.status === "fulfilled").length
-      const failed = results.length - added
+      const removedIds = new Set<string>()
+      results.forEach((res, idx) => {
+        if (res.status === "fulfilled") {
+          removedIds.add(targets[idx].id)
+        }
+      })
+      const removed = removedIds.size
+      const failed = targets.length - removed
+      if (removed > 0) {
+        toast.success(`${removed} member${removed === 1 ? "" : "s"} removed from ${group.name}`)
+      }
+      if (failed > 0) {
+        toast.error(`${failed} member${failed === 1 ? "" : "s"} could not be removed.`)
+      }
+      setSelectedToRemove((prev) => {
+        const next = new Set(prev)
+        for (const id of removedIds) next.delete(id)
+        return next
+      })
+      setConfirmAction(null)
+      refresh()
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not remove selected members."))
+    } finally {
+      setConfirmBusy(false)
+    }
+  }
+
+  const addSelected = async () => {
+    if (!group || selectedToAdd.size === 0) return
+    setAddingBulk(true)
+    try {
+      const ids = Array.from(selectedToAdd.keys())
+      const results = await Promise.allSettled(ids.map((id) => addGroupMember(group.id, id)))
+      const addedIds = new Set<string>()
+      results.forEach((res, idx) => {
+        if (res.status === "fulfilled") {
+          addedIds.add(ids[idx])
+        }
+      })
+      const added = addedIds.size
+      const failed = ids.length - added
       if (added > 0) {
         toast.success(`${added} member${added === 1 ? "" : "s"} added to ${group.name}`)
       }
       if (failed > 0) {
         toast.error(`${failed} member${failed === 1 ? "" : "s"} could not be added.`)
       }
-      setSelected(new Set())
+      setSelectedToAdd((prev) => {
+        const next = new Map(prev)
+        for (const id of addedIds) next.delete(id)
+        return next
+      })
       refresh()
     } catch (error) {
-      const { message, description } = describeError(error, "Could not add the members.")
-      toast.error(message, { description })
+      toast.error(getErrorMessage(error, "Could not add the selected members."))
     } finally {
       setAddingBulk(false)
     }
   }
 
-  const remove = async (member: { id: string; full_name: string }) => {
-    if (!group) return
-    setBusyId(member.id)
-    try {
-      await removeGroupMember(group.id, member.id)
-      toast.success(`${member.full_name} removed from ${group.name}`)
-      refresh()
-    } catch (error) {
-      const { message, description } = describeError(error, "Could not remove the member.")
-      toast.error(message, { description })
-    } finally {
-      setBusyId(null)
-    }
-  }
+  // Filtered group members for Tab 1
+  const memberNeedle = memberSearch.trim().toLowerCase()
+  const filteredGroupMembers = useMemo(() => {
+    if (!memberNeedle) return groupMembers
+    return groupMembers.filter((m) => matchesSearch(m, memberNeedle))
+  }, [groupMembers, memberNeedle])
 
-  const isAdmin = (member: GroupMember | MemberRecord) => {
-    const userId = (member as any).user_id
-    if (userId) {
-      return effectiveAdmins.some((admin: any) => admin.id === userId)
-    }
-    return effectiveAdmins.some((admin: any) => admin.id === (member as any).id)
-  }
+  const allMembersSelected =
+    filteredGroupMembers.length > 0 &&
+    filteredGroupMembers.every((m) => selectedToRemove.has(m.id))
 
-  const memberRole = (member: GroupMember | MemberRecord): string | null => {
-    const directRole = (member as any).role || (member as any).role_name
-    if (directRole) return directRole
-    const userRole = (member as any).user?.role?.name
-    if (userRole) return userRole
-    if (isAdmin(member)) return "GROUP_ADMIN"
-    return null
-  }
-
-  const makeAdmin = async (member: GroupMember | MemberRecord) => {
-    if (!group) return
-    setMemberAdminBusyId(member.id)
-    try {
-      // The member list may omit `user_id`; the member detail always carries it.
-      const userId = member.user_id ?? (await getMember(member.id)).user_id
-      if (!userId) {
-        toast.error(`${member.full_name} has no linked login account to make an admin.`)
-        return
-      }
-      await addGroupAdmin(group.id, userId)
-      toast.success(`${member.full_name} is now a group admin`)
-      setAdmins((prev) =>
-        prev.some((admin) => admin.id === userId)
-          ? prev
-          : [
-              ...prev,
-              { id: userId, full_name: member.full_name, email: null, phone_number: null, is_active: true },
-            ]
-      )
-      refresh()
-    } catch (error) {
-      const { message, description } = describeError(error, "Could not make the member an admin.")
-      toast.error(message, { description })
-    } finally {
-      setMemberAdminBusyId(null)
-    }
-  }
-
-  const revokeAdmin = async (admin: GroupAdmin) => {
-    if (!group) return
-    setAdminBusyId(admin.id)
-    try {
-      await removeGroupAdmin(group.id, admin.id)
-      toast.success(`${admin.full_name} is no longer a group admin`)
-      setAdmins((prev) => prev.filter((item) => item.id !== admin.id))
-      refresh()
-    } catch (error) {
-      const { message, description } = describeError(error, "Could not remove the group admin.")
-      toast.error(message, { description })
-    } finally {
-      setAdminBusyId(null)
-    }
-  }
-
-  const groupMembers = members.data?.members ?? []
-  const directoryMembers = directory.data?.members ?? []
-  // While searching, show only directory matches. Otherwise show the directory
-  // plus any group members the directory page did not include, so the whole
-  // membership is managed from one list.
-  const listedMembers: Array<GroupMember | MemberRecord> = query
-    ? directoryMembers
-    : [
-        ...directoryMembers,
-        ...groupMembers.filter((gm) => !directoryMembers.some((dm) => dm.id === gm.id)),
-      ]
-
-  const effectiveAdmins = useMemo(() => {
-    const fromApi = remoteAdmins.data ?? []
-    const sourceList =
-      fromApi.length > 0 ? fromApi : admins.length > 0 ? admins : ((group as any)?.admins ?? [])
-    const map = new Map<string, any>()
-    for (const a of sourceList) {
-      if (a?.id) {
-        map.set(a.id, { ...a })
-      }
-    }
-    return Array.from(map.values())
-  }, [remoteAdmins.data, admins, group])
-
-  const selectable = listedMembers.filter((member) => !inGroup.has(member.id))
-  const allSelected = selectable.length > 0 && selectable.every((member) => selected.has(member.id))
-
-  const toggleSelected = (id: string) => {
-    setSelected((prev) => {
+  const toggleRemoveSelect = (id: string) => {
+    setSelectedToRemove((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
@@ -254,218 +564,643 @@ export function GroupMembersDialog({ group, onOpenChange, onChanged }: GroupMemb
     })
   }
 
-  const toggleAll = () => {
-    setSelected((prev) => {
+  const toggleAllRemoveSelect = () => {
+    setSelectedToRemove((prev) => {
       const next = new Set(prev)
-      for (const member of selectable) {
-        if (allSelected) next.delete(member.id)
-        else next.add(member.id)
+      for (const m of filteredGroupMembers) {
+        if (allMembersSelected) next.delete(m.id)
+        else next.add(m.id)
       }
       return next
     })
   }
 
+  // Available directory members for Tab 2
+  const addNeedle = addQuery.toLowerCase()
+  const matchedPool = useMemo(() => {
+    if (addQuery && !directoryAllLoaded && searchResults !== null) {
+      return searchResults
+    }
+    if (!addNeedle) return directoryMembers
+    return directoryMembers.filter((m) => matchesSearch(m, addNeedle))
+  }, [addQuery, addNeedle, directoryAllLoaded, searchResults, directoryMembers])
+
+  const availableMembers = useMemo(
+    () => matchedPool.filter((m) => !inGroupIds.has(m.id)),
+    [matchedPool, inGroupIds]
+  )
+  const matchedAlreadyInGroupCount = matchedPool.length - availableMembers.length
+
+  const allAvailableSelected =
+    availableMembers.length > 0 && availableMembers.every((m) => selectedToAdd.has(m.id))
+
+  const toggleAddSelect = (member: MemberRecord) => {
+    setSelectedToAdd((prev) => {
+      const next = new Map(prev)
+      if (next.has(member.id)) next.delete(member.id)
+      else next.set(member.id, member)
+      return next
+    })
+  }
+
+  const toggleAllAddSelect = () => {
+    setSelectedToAdd((prev) => {
+      const next = new Map(prev)
+      for (const member of availableMembers) {
+        if (allAvailableSelected) next.delete(member.id)
+        else next.set(member.id, member)
+      }
+      return next
+    })
+  }
+
+  const isAdminInGroup = (admin: GroupAdmin) =>
+    groupMembers.some((m) => findMatchingAdmin(m, [admin]) !== null)
+
+  const handleRequestRemoveMember = (member: GroupMember) => {
+    const matchedAdmin = findMatchingAdmin(member, effectiveAdmins)
+    const isGroupAdmin =
+      matchedAdmin !== null || memberRole(member, effectiveAdmins) === "GROUP_ADMIN"
+    setConfirmAction({ kind: "remove_member", member, matchedAdmin, isGroupAdmin })
+  }
+
+  const handleRequestBulkRemove = () => {
+    const targets = groupMembers.filter((m) => selectedToRemove.has(m.id))
+    if (targets.length === 0) return
+    const adminNames = targets
+      .filter((m) => findMatchingAdmin(m, effectiveAdmins) !== null || memberRole(m, effectiveAdmins) === "GROUP_ADMIN")
+      .map((m) => m.full_name)
+    setConfirmAction({ kind: "remove_members_bulk", members: targets, adminNames })
+  }
+
   return (
-    <Dialog open={!!group} onOpenChange={(open) => !open && onOpenChange(false)}>
-      <DialogContent className="max-h-[90vh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-2xl">
-        {group && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Members · {group.name}</DialogTitle>
-              <DialogDescription>
-                Add members to this group, manage its admins, or remove members already in it.
-              </DialogDescription>
-            </DialogHeader>
+    <>
+      <Dialog open={!!group} onOpenChange={(open) => !open && onOpenChange(false)}>
+        <DialogContent className="flex max-h-[90vh] flex-col gap-4 overflow-hidden sm:max-w-2xl">
+          {group && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Users className="size-4 text-primary" />
+                  <span>Manage members · {group.name}</span>
+                </DialogTitle>
+                <DialogDescription>
+                  Manage members, assign or remove group admins, and add new members in one place.
+                </DialogDescription>
+              </DialogHeader>
 
-            <div className="space-y-5 overflow-y-auto pr-1">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    Group admins
-                  </h4>
-                  <span className="text-xs text-muted-foreground">
-                    {effectiveAdmins.length} admin{effectiveAdmins.length === 1 ? "" : "s"}
-                  </span>
-                </div>
+              <Tabs
+                value={activeTab}
+                onValueChange={(v) => setActiveTab(v as GroupMembersTab)}
+                className="flex min-h-0 flex-1 flex-col gap-3"
+              >
+                <TabsList className="w-full sm:w-fit">
+                  <TabsTrigger value="members" className="gap-1.5">
+                    Members & Roles
+                    <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
+                      {groupMembers.length}
+                    </Badge>
+                  </TabsTrigger>
+                  <TabsTrigger value="add" className="gap-1.5">
+                    <UserPlus className="size-3.5" />
+                    Add Members
+                    {selectedToAdd.size > 0 && (
+                      <Badge variant="default" className="px-1.5 py-0 text-[11px]">
+                        {selectedToAdd.size}
+                      </Badge>
+                    )}
+                  </TabsTrigger>
+                </TabsList>
 
-                {effectiveAdmins.length === 0 ? (
-                  <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-                    No group admins yet — make a member an admin from the list below.
-                  </p>
-                ) : (
-                  <ul className="divide-y rounded-xl border">
-                    {effectiveAdmins.map((admin) => (
-                        <li key={admin.id} className="flex items-center gap-2.5 px-3 py-2">
-                          <Avatar size="sm">
-                            <AvatarFallback>{initials(admin.full_name) || "?"}</AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-0 flex-1 leading-tight">
-                            <p className="truncate font-medium">{h(admin.full_name)}</p>
-                            <p className="truncate text-xs text-muted-foreground">
-                              {admin.phone_number || admin.email || "—"}
-                            </p>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            className="text-destructive hover:text-destructive"
-                            disabled={adminBusyId === admin.id}
-                            onClick={() => revokeAdmin(admin)}
-                            aria-label={`Remove ${admin.full_name} as admin`}
-                            title="Remove as group admin"
-                          >
-                            {adminBusyId === admin.id ? <Loader2 className="animate-spin" /> : <X />}
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    Members
-                  </h4>
-                  <span className="text-xs text-muted-foreground">
-                    {members.data ? `${members.data.total} member${members.data.total === 1 ? "" : "s"}` : "…"}
-                  </span>
-                </div>
-                <div className="relative">
-                  <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={searchInput}
-                    onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder="Search name, phone, email, membership no…"
-                    className="pl-8"
-                  />
-                </div>
-
-                {members.loading || directory.loading ? (
+                {/* TAB 1: MEMBERS & ROLES */}
+                <TabsContent
+                  value="members"
+                  className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
+                >
+                  {/* Group Admins Summary */}
                   <div className="space-y-2">
-                    {[0, 1, 2].map((i) => (
-                      <Skeleton key={i} className="h-12 w-full" />
-                    ))}
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        Group Admins
+                      </h4>
+                      <span className="text-xs text-muted-foreground">
+                        {effectiveAdmins.length} admin{effectiveAdmins.length === 1 ? "" : "s"}
+                      </span>
+                    </div>
+
+                    {effectiveAdmins.length === 0 ? (
+                      <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+                        No group admins yet — click Make Admin on a member below.
+                      </p>
+                    ) : (
+                      <ul className="divide-y rounded-xl border">
+                        {effectiveAdmins.map((admin) => {
+                          const inMembers = isAdminInGroup(admin)
+                          return (
+                            <li
+                              key={admin.id}
+                              className="flex items-center justify-between gap-2.5 px-3 py-2"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <Avatar size="sm">
+                                  <AvatarFallback>
+                                    {initials(admin.full_name) || "?"}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div className="min-w-0 leading-tight">
+                                  <p className="flex items-center gap-1.5 truncate font-medium">
+                                    {h(admin.full_name)}
+                                    {!inMembers && !members.loading && (
+                                      <Badge
+                                        variant="outline"
+                                        className="border-amber-300 bg-amber-50 text-[10px] text-amber-700"
+                                      >
+                                        Not in members
+                                      </Badge>
+                                    )}
+                                  </p>
+                                  <p className="truncate text-xs text-muted-foreground">
+                                    {admin.phone_number || admin.email || "—"}
+                                  </p>
+                                </div>
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                className="shrink-0 text-amber-700 hover:bg-amber-50 hover:text-amber-800"
+                                disabled={rowBusyId === admin.id}
+                                onClick={() =>
+                                  setConfirmAction({
+                                    kind: "revoke_admin",
+                                    admin,
+                                    isInGroup: inMembers,
+                                  })
+                                }
+                              >
+                                {rowBusyId === admin.id ? (
+                                  <Loader2 className="animate-spin" />
+                                ) : (
+                                  <ShieldOff />
+                                )}
+                                Remove Admin
+                              </Button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
                   </div>
-                ) : members.error || directory.error ? (
-                  <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-400">
-                    {(members.error ?? directory.error)?.message}
-                  </p>
-                ) : listedMembers.length === 0 ? (
-                  <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-                    {query ? `No members matched “${query}”.` : "No members in this group yet."}
-                  </p>
-                ) : (
-                  <ul className="max-h-80 divide-y overflow-y-auto rounded-xl border">
-                    {listedMembers.map((member) => (
-                      <li key={member.id} className="flex items-center gap-2.5 px-3 py-2">
-                        <Avatar size="sm">
-                          {memberPhoto(member) && (
-                            <AvatarImage src={memberPhoto(member) as string} alt={member.full_name} />
-                          )}
-                          <AvatarFallback>{initials(member.full_name) || "?"}</AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0 flex-1 leading-tight">
-                          <p className="truncate font-medium flex items-center gap-1.5">
-                            {h(member.full_name)}
-                            {(() => {
-                              const role = memberRole(member)
-                              if (role === "SUPER_ADMIN") {
-                                return (
-                                  <Badge variant="default" className="gap-1 bg-amber-600 text-white hover:bg-amber-600">
-                                    <ShieldCheck className="size-3" />
-                                    Super Admin
-                                  </Badge>
-                                )
-                              }
-                              if (role === "GROUP_ADMIN" || isAdmin(member)) {
-                                return (
-                                  <Badge variant="secondary" className="gap-1">
-                                    <ShieldCheck className="size-3" />
-                                    Group Admin
-                                  </Badge>
-                                )
-                              }
-                              return null
-                            })()}
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {memberSubtitle(member)}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          {inGroup.has(member.id) && !isAdmin(member) && (
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              disabled={memberAdminBusyId === member.id}
-                              onClick={() => makeAdmin(member)}
-                              aria-label={`Make ${member.full_name} a group admin`}
-                              title="Make group admin"
-                            >
-                              {memberAdminBusyId === member.id ? (
-                                <Loader2 className="animate-spin" />
-                              ) : (
-                                <ShieldPlus />
-                              )}
-                            </Button>
-                          )}
-                          {inGroup.has(member.id) ? (
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              className="text-destructive hover:text-destructive"
-                              disabled={busyId === member.id}
-                              onClick={() => remove(member)}
-                              aria-label={`Remove ${member.full_name}`}
-                              title="Remove from group"
-                            >
-                              {busyId === member.id ? <Loader2 className="animate-spin" /> : <X />}
-                            </Button>
-                          ) : (
-                            <Checkbox
-                              checked={selected.has(member.id)}
-                              onCheckedChange={() => toggleSelected(member.id)}
-                              aria-label={`Select ${member.full_name}`}
-                            />
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {selectable.length > 0 && (
-                  <div className="flex items-center justify-between rounded-xl border bg-muted/40 px-3 py-2">
-                    <label className="flex cursor-pointer items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={allSelected ? true : selected.size > 0 ? "indeterminate" : false}
-                        onCheckedChange={toggleAll}
+
+                  {/* Group Members List */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        Members
+                      </h4>
+                      <span className="text-xs text-muted-foreground">
+                        {members.data
+                          ? `${groupMembers.length} member${groupMembers.length === 1 ? "" : "s"}`
+                          : "…"}
+                      </span>
+                    </div>
+
+                    <div className="relative">
+                      <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={memberSearch}
+                        onChange={(e) => setMemberSearch(e.target.value)}
+                        placeholder="Search name, phone, email, membership no…"
+                        className="pl-8"
                       />
-                      Select all
-                    </label>
+                    </div>
+
+                    {members.loading ? (
+                      <div className="space-y-2">
+                        {[0, 1, 2].map((i) => (
+                          <Skeleton key={i} className="h-12 w-full" />
+                        ))}
+                      </div>
+                    ) : members.error ? (
+                      <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-400">
+                        {members.error.message}
+                      </p>
+                    ) : filteredGroupMembers.length === 0 ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-3">
+                        <p className="text-xs text-muted-foreground">
+                          {memberNeedle
+                            ? `No members matched “${memberSearch.trim()}”.`
+                            : "No members in this group yet."}
+                        </p>
+                        {!memberNeedle && (
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() => setActiveTab("add")}
+                          >
+                            <UserPlus />
+                            Add Members
+                          </Button>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 px-3 py-2">
+                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                            <Checkbox
+                              checked={
+                                allMembersSelected
+                                  ? true
+                                  : selectedToRemove.size > 0
+                                    ? "indeterminate"
+                                    : false
+                              }
+                              onCheckedChange={toggleAllRemoveSelect}
+                            />
+                            Select all ({filteredGroupMembers.length})
+                          </label>
+                          {selectedToRemove.size > 0 && (
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                onClick={() => setSelectedToRemove(new Set())}
+                              >
+                                Clear
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="destructive"
+                                onClick={handleRequestBulkRemove}
+                              >
+                                <Trash2 />
+                                Remove selected ({selectedToRemove.size})
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+
+                        <ul className="max-h-72 divide-y overflow-y-auto rounded-xl border">
+                          {filteredGroupMembers.map((member) => {
+                            const role = memberRole(member, effectiveAdmins)
+                            const matchedAdmin = findMatchingAdmin(member, effectiveAdmins)
+                            const isGroupAdmin = role === "GROUP_ADMIN" || matchedAdmin !== null
+                            const isSuperAdmin = role === "SUPER_ADMIN"
+                            const busy = rowBusyId === member.id
+
+                            return (
+                              <li
+                                key={member.id}
+                                className="flex items-center gap-2.5 px-3 py-2 hover:bg-muted/30"
+                              >
+                                <Checkbox
+                                  checked={selectedToRemove.has(member.id)}
+                                  onCheckedChange={() => toggleRemoveSelect(member.id)}
+                                  aria-label={`Select ${member.full_name}`}
+                                />
+                                <Avatar size="sm">
+                                  {memberPhoto(member) && (
+                                    <AvatarImage
+                                      src={memberPhoto(member) as string}
+                                      alt={member.full_name}
+                                    />
+                                  )}
+                                  <AvatarFallback>
+                                    {initials(member.full_name) || "?"}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div className="min-w-0 flex-1 leading-tight">
+                                  <p className="flex flex-wrap items-center gap-1.5 truncate font-medium">
+                                    <span className="truncate">{h(member.full_name)}</span>
+                                    {isSuperAdmin && (
+                                      <Badge
+                                        variant="default"
+                                        className="gap-1 bg-amber-600 text-[10px] text-white hover:bg-amber-600"
+                                      >
+                                        <ShieldCheck className="size-3" />
+                                        Super Admin
+                                      </Badge>
+                                    )}
+                                    {isGroupAdmin && (
+                                      <Badge variant="secondary" className="gap-1 text-[10px]">
+                                        <ShieldCheck className="size-3" />
+                                        Group Admin
+                                      </Badge>
+                                    )}
+                                  </p>
+                                  <p className="truncate text-xs text-muted-foreground">
+                                    {memberSubtitle(member)}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  {isGroupAdmin && matchedAdmin ? (
+                                    <Button
+                                      variant="ghost"
+                                      size="xs"
+                                      className="text-amber-700 hover:bg-amber-50 hover:text-amber-800"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        setConfirmAction({
+                                          kind: "revoke_admin",
+                                          admin: matchedAdmin,
+                                          isInGroup: true,
+                                        })
+                                      }
+                                      title="Remove Group Admin role"
+                                    >
+                                      <ShieldOff />
+                                      <span className="hidden sm:inline">Remove Admin</span>
+                                    </Button>
+                                  ) : !isGroupAdmin ? (
+                                    <Button
+                                      variant="ghost"
+                                      size="xs"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        setConfirmAction({ kind: "make_admin", member })
+                                      }
+                                      title="Make Group Admin"
+                                    >
+                                      <ShieldPlus />
+                                      <span className="hidden sm:inline">Make Admin</span>
+                                    </Button>
+                                  ) : null}
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                    disabled={busy}
+                                    onClick={() => handleRequestRemoveMember(member)}
+                                    aria-label={`Remove ${member.full_name}`}
+                                    title="Remove from group"
+                                  >
+                                    {busy ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                                  </Button>
+                                </div>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                </TabsContent>
+
+                {/* TAB 2: ADD MEMBERS */}
+                <TabsContent
+                  value="add"
+                  className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      Select one or more members from the directory to add to {group.name}.
+                    </p>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {directoryLoadingMore
+                        ? `Loading ${directoryMembers.length} / ${directoryTotal}…`
+                        : `${availableMembers.length} available`}
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={addSearchInput}
+                      onChange={(e) => setAddSearchInput(e.target.value)}
+                      placeholder="Search any member by name, phone, email, membership no…"
+                      className="pl-8"
+                    />
+                  </div>
+
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    {directoryLoading || (searchLoading && !directoryAllLoaded) ? (
+                      <div className="space-y-2">
+                        {[0, 1, 2, 3].map((i) => (
+                          <Skeleton key={i} className="h-12 w-full" />
+                        ))}
+                      </div>
+                    ) : directoryError ? (
+                      <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-400">
+                        {directoryError}
+                      </p>
+                    ) : availableMembers.length === 0 ? (
+                      <p className="rounded-lg bg-muted px-3 py-3 text-xs text-muted-foreground">
+                        {addQuery
+                          ? matchedAlreadyInGroupCount > 0
+                            ? `Matching member${matchedAlreadyInGroupCount === 1 ? " is" : "s are"} already in this group.`
+                            : `No members matched “${addQuery}”.`
+                          : "All directory members are already in this group."}
+                      </p>
+                    ) : (
+                      <ul className="divide-y rounded-xl border">
+                        {availableMembers.map((member) => {
+                          const isChecked = selectedToAdd.has(member.id)
+                          return (
+                            <li
+                              key={member.id}
+                              onClick={() => toggleAddSelect(member)}
+                              className="flex cursor-pointer items-center gap-2.5 px-3 py-2 transition-colors hover:bg-muted/40"
+                            >
+                              <Checkbox
+                                checked={isChecked}
+                                onCheckedChange={() => toggleAddSelect(member)}
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label={`Select ${member.full_name}`}
+                              />
+                              <Avatar size="sm">
+                                {memberPhoto(member) && (
+                                  <AvatarImage
+                                    src={memberPhoto(member) as string}
+                                    alt={member.full_name}
+                                  />
+                                )}
+                                <AvatarFallback>
+                                  {initials(member.full_name) || "?"}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="min-w-0 flex-1 leading-tight">
+                                <p className="truncate font-medium">{h(member.full_name)}</p>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {memberSubtitle(member)}
+                                </p>
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Sticky Add Selected Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 px-3 py-2">
+                    <div className="flex items-center gap-3">
+                      <label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={
+                            allAvailableSelected
+                              ? true
+                              : availableMembers.some((m) => selectedToAdd.has(m.id))
+                                ? "indeterminate"
+                                : false
+                          }
+                          onCheckedChange={toggleAllAddSelect}
+                          disabled={availableMembers.length === 0}
+                        />
+                        Select all
+                      </label>
+                      {selectedToAdd.size > 0 && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => setSelectedToAdd(new Map())}
+                        >
+                          Clear ({selectedToAdd.size})
+                        </Button>
+                      )}
+                    </div>
                     <Button
                       size="sm"
                       onClick={addSelected}
-                      disabled={selected.size === 0 || addingBulk}
+                      disabled={selectedToAdd.size === 0 || addingBulk}
                     >
                       {addingBulk ? <Loader2 className="animate-spin" /> : <UserPlus />}
-                      Add selected{selected.size > 0 ? ` (${selected.size})` : ""}
+                      Add selected{selectedToAdd.size > 0 ? ` (${selectedToAdd.size})` : ""}
                     </Button>
                   </div>
-                )}
-                {!query &&
-                  directory.data &&
-                  (directory.data.total ?? 0) > directoryMembers.length && (
-                    <p className="text-xs text-muted-foreground">
-                      Showing the first {directoryMembers.length} of {directory.data.total} — search
-                      to narrow the list.
-                    </p>
+                </TabsContent>
+              </Tabs>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation Dialogs for Role & Removal Safety */}
+      <AlertDialog
+        open={!!confirmAction}
+        onOpenChange={(open) => !open && !confirmBusy && setConfirmAction(null)}
+      >
+        <AlertDialogContent>
+          {confirmAction?.kind === "make_admin" && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Make Group Admin?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Grant Group Admin permissions to{" "}
+                  <span className="font-medium text-foreground">
+                    {confirmAction.member.full_name}
+                  </span>{" "}
+                  for {group?.name}?
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={confirmBusy}>Cancel</AlertDialogCancel>
+                <Button
+                  disabled={confirmBusy}
+                  onClick={() => executeMakeAdmin(confirmAction.member)}
+                >
+                  {confirmBusy && <Loader2 className="animate-spin" />}
+                  Make Admin
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+
+          {confirmAction?.kind === "revoke_admin" && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove Group Admin role?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {confirmAction.isInGroup
+                    ? `Remove the Group Admin role from ${confirmAction.admin.full_name}? They will remain a regular member of ${group?.name}.`
+                    : `Remove ${confirmAction.admin.full_name} from the Group Admins list of ${group?.name}?`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={confirmBusy}>Cancel</AlertDialogCancel>
+                <Button
+                  variant="destructive"
+                  disabled={confirmBusy}
+                  onClick={() => executeRevokeAdmin(confirmAction.admin)}
+                >
+                  {confirmBusy && <Loader2 className="animate-spin" />}
+                  Remove Admin
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+
+          {confirmAction?.kind === "remove_member" && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2">
+                  {confirmAction.isGroupAdmin && (
+                    <AlertTriangle className="size-4 text-amber-600" />
                   )}
-              </div>
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+                  {confirmAction.isGroupAdmin
+                    ? "Remove Group Admin from group?"
+                    : "Remove member from group?"}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {confirmAction.isGroupAdmin
+                    ? `${confirmAction.member.full_name} is currently a Group Admin of ${group?.name}. Removing them from the group will first remove their Group Admin role, and then remove them from the group members.`
+                    : `Remove ${confirmAction.member.full_name} from ${group?.name}? Their community member profile will not be deleted.`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter className="flex-wrap">
+                <AlertDialogCancel disabled={confirmBusy}>Cancel</AlertDialogCancel>
+                {confirmAction.matchedAdmin && (
+                  <Button
+                    variant="outline"
+                    disabled={confirmBusy}
+                    onClick={() => executeRevokeAdmin(confirmAction.matchedAdmin!)}
+                  >
+                    {confirmBusy && <Loader2 className="animate-spin" />}
+                    Remove Admin Only
+                  </Button>
+                )}
+                <Button
+                  variant="destructive"
+                  disabled={confirmBusy}
+                  onClick={() => executeRemoveSingleMember(confirmAction.member)}
+                >
+                  {confirmBusy && <Loader2 className="animate-spin" />}
+                  {confirmAction.isGroupAdmin ? "Remove Admin & Member" : "Remove Member"}
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+
+          {confirmAction?.kind === "remove_members_bulk" && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2">
+                  {confirmAction.adminNames.length > 0 && (
+                    <AlertTriangle className="size-4 text-amber-600" />
+                  )}
+                  Remove {confirmAction.members.length} member
+                  {confirmAction.members.length === 1 ? "" : "s"}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {confirmAction.adminNames.length > 0
+                    ? `${confirmAction.adminNames.length} selected member${confirmAction.adminNames.length === 1 ? " is a" : "s are"} Group Admin${confirmAction.adminNames.length === 1 ? "" : "s"} (${confirmAction.adminNames.join(", ")}). Their Group Admin role will be removed first before removing them from ${group?.name}.`
+                    : `Remove ${confirmAction.members.length} selected members from ${group?.name}? Their community member profiles will not be deleted.`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={confirmBusy}>Cancel</AlertDialogCancel>
+                <Button
+                  variant="destructive"
+                  disabled={confirmBusy}
+                  onClick={() => executeRemoveBulk(confirmAction.members)}
+                >
+                  {confirmBusy && <Loader2 className="animate-spin" />}
+                  Remove {confirmAction.members.length} Member
+                  {confirmAction.members.length === 1 ? "" : "s"}
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

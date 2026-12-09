@@ -29,8 +29,10 @@ const NOTIFICATION_TYPES = [
 ] as const
 
 export default function NotificationsPage() {
-  const groups = useData(useCallback(() => getGroups(), []))
-  const notifications = useData(useCallback(() => getNotifications(), []))
+  const groups = useData(useCallback(() => getGroups(), []), 0, { key: "groups:notifications" })
+  const notifications = useData(useCallback(() => getNotifications(), []), 0, {
+    key: "notifications:list",
+  })
 
   const [deleting, setDeleting] = useState<Notification | null>(null)
   const [sending, setSending] = useState(false)

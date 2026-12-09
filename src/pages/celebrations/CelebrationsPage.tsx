@@ -243,7 +243,8 @@ export default function CelebrationsPage() {
       () => (isSuperAdmin ? getCelebrationSettings() : Promise.resolve(DEFAULT_SETTINGS)),
       [isSuperAdmin]
     ),
-    [isSuperAdmin]
+    [isSuperAdmin],
+    { key: "celebrations:settings" }
   )
 
   const savedSettings: CelebrationSettings = {
@@ -274,7 +275,8 @@ export default function CelebrationsPage() {
       ])
       return { birthdays, anniversaries }
     }, [isSuperAdmin, activeTab, previewDate]),
-    [isSuperAdmin, activeTab, previewDate, previewVersion]
+    [isSuperAdmin, activeTab, previewDate, previewVersion],
+    { key: "celebrations:preview" }
   )
 
   const logsData = useData(
@@ -295,7 +297,8 @@ export default function CelebrationsPage() {
         pageSize: 20,
       })
     }, [isSuperAdmin, activeTab, logDate, logOccasion, logPage]),
-    [isSuperAdmin, activeTab, logDate, logOccasion, logPage, logVersion]
+    [isSuperAdmin, activeTab, logDate, logOccasion, logPage, logVersion],
+    { key: "celebrations:wish-logs" }
   )
 
   if (!isSuperAdmin) {

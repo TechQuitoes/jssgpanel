@@ -74,7 +74,8 @@ export default function FederationPostHoldersPage() {
             }),
       [isSuperAdmin, page, search]
     ),
-    [isSuperAdmin, page, search, version]
+    [isSuperAdmin, page, search, version],
+    { key: "federation-post-holders:list" }
   )
 
   if (!isSuperAdmin) {

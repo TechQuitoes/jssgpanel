@@ -124,6 +124,7 @@ export interface MemberRecord {
   spouse_photo_link: string | null
   spouse_education: string | null
   spouse_occupation: string | null
+  spouse_blood_group: string | null
   anniversary_date: string | null
   family_member_count: string | null
   son_name: string | null
@@ -230,6 +231,7 @@ export interface MemberCreateInput {
   spouse_photo_link?: string | null
   spouse_education?: string | null
   spouse_occupation?: string | null
+  spouse_blood_group?: string | null
   anniversary_date?: string | null
   family_member_count?: string | null
   son_name?: string | null

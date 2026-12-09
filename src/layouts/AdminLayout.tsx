@@ -21,6 +21,7 @@ import { useLanguage } from "@/lib/language"
 import { useAuth } from "@/lib/auth"
 import { LotusIcon } from "@/components/LotusIcon"
 import { NotificationPopover } from "@/components/NotificationPopover"
+import { ErrorBoundary } from "@/components/ErrorBoundary"
 
 function Logo({ compact = false }: { compact?: boolean }) {
   const { t } = useLanguage()
@@ -248,9 +249,11 @@ export function AdminLayout() {
 
         {/* Main Content Area */}
         <main className={cn("main-content w-full px-4 py-6 sm:px-6 lg:py-8")}>
-          <div key={pathname} className="animate-in fade-in slide-in-from-bottom-1 duration-200">
-            <Outlet />
-          </div>
+          <ErrorBoundary key={pathname}>
+            <div className="animate-in fade-in slide-in-from-bottom-1 duration-200">
+              <Outlet />
+            </div>
+          </ErrorBoundary>
         </main>
       </div>
     </div>

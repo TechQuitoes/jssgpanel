@@ -136,7 +136,8 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
         }),
       [page, selectedStatus, selectedPaymentStatus, query]
     ),
-    [page, selectedStatus, selectedPaymentStatus, query, version]
+    [page, selectedStatus, selectedPaymentStatus, query, version],
+    { key: "advertisements:guest-list" }
   )
 
   const [items, setItems] = useState<Advertisement[]>([])

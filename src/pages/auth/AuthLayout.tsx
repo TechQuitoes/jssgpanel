@@ -161,8 +161,8 @@ export default function AuthLayout() {
         {/* Top subtle compliance badge */}
         <div className="relative z-10 w-full flex items-center justify-between text-xs text-[#6E553F] shrink-0">
           <div className="flex items-center gap-1.5 text-[11px] text-[#2B1E16] font-medium">
-            <span className="inline-flex size-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Official Compliance Portal</span>
+            {/* <span className="inline-flex size-2 rounded-full bg-emerald-500 animate-pulse" /> */}
+            {/* <span>Official Compliance Portal</span> */}
           </div>
           <div className="flex items-center gap-2 text-[11px] text-[#8C6D46]">
             <Lock className="size-3 text-emerald-600" />

@@ -109,8 +109,12 @@ const ACTIVITY_CONFIG: Record<
 const PREVIEW_LIMIT = 5
 
 export default function DashboardPage() {
-  const stats = useData(useCallback(() => getDashboardStats(), []))
-  const activities = useData(useCallback(() => getRecentDashboardActivities(), []))
+  const stats = useData(useCallback(() => getDashboardStats(), []), 0, {
+    key: "dashboard:stats",
+  })
+  const activities = useData(useCallback(() => getRecentDashboardActivities(), []), 0, {
+    key: "dashboard:activities",
+  })
 
   // Pending Approvals Card State (Guest + Member tabs)
   const [activeApprovalTab, setActiveApprovalTab] = useState<ApprovalTabMode>("guest")

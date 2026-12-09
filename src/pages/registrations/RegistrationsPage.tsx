@@ -19,8 +19,8 @@ import { approveRegistration, getRegistrations, rejectRegistration } from "@/ser
 import { getGroups } from "@/services/api/groups"
 
 export default function RegistrationsPage() {
-  const groups = useData(useCallback(() => getGroups(), []))
-  const regs = useData(useCallback(() => getRegistrations(), []))
+  const groups = useData(useCallback(() => getGroups(), []), 0, { key: "groups:registrations" })
+  const regs = useData(useCallback(() => getRegistrations(), []), 0, { key: "registrations:list" })
   const groupMap = useMemo(
     () => Object.fromEntries((groups.data ?? []).map((g) => [g.id, g.name])),
     [groups.data]

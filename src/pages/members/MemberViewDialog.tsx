@@ -154,6 +154,7 @@ export function MemberViewDialog({ member, onOpenChange, onEdit }: MemberViewDia
     if (hasValue(member.spouse_dob)) spouseDetails.push({ label: "Spouse Date of Birth", value: formatDate(member.spouse_dob), raw: true })
     if (hasValue(member.spouse_education)) spouseDetails.push({ label: "Spouse Education", value: member.spouse_education })
     if (hasValue(member.spouse_occupation)) spouseDetails.push({ label: "Spouse Occupation", value: member.spouse_occupation })
+    if (hasValue(member.spouse_blood_group)) spouseDetails.push({ label: "Spouse Blood Group", value: member.spouse_blood_group })
 
     // 5. Family Details (Anniversary, Family Size, Children)
     const familyDetails: DetailItem[] = []

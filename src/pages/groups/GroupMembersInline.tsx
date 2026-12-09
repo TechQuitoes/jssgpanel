@@ -30,11 +30,14 @@ interface GroupMembersInlineProps {
   /** Bump to refetch the member list (e.g. after the dialog changes membership). */
   reloadKey?: number
   /**
-   * Opens the add/remove members dialog. For a directory-only row the caller
-   * materializes the group first (the free-text name shown here becomes a real
-   * `social_groups` row), so the inline never creates groups on its own.
+   * Opens the manage-members dialog (existing members and admins). For a
+   * directory-only row the caller materializes the group first (the free-text
+   * name shown here becomes a real `social_groups` row), so the inline never
+   * creates groups on its own.
    */
   onManage?: () => void
+  /** Opens the add-members dialog (non-members only). Falls back to `onManage`. */
+  onAdd?: () => void
 }
 
 function fromGroupMember(member: GroupMember): GroupDirectoryMember {
@@ -68,6 +71,7 @@ export function GroupMembersInline({
   admins = [],
   reloadKey = 0,
   onManage,
+  onAdd,
 }: GroupMembersInlineProps) {
   const { t, h } = useLanguage()
   const load = useCallback(async () => {
@@ -139,8 +143,8 @@ export function GroupMembersInline({
       ) : list.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2">
           <p className="text-xs text-muted-foreground">{t("No members in this group yet")}</p>
-          {onManage && (
-            <Button variant="ghost" size="sm" onClick={onManage}>
+          {(onAdd || onManage) && (
+            <Button variant="ghost" size="sm" onClick={onAdd ?? onManage}>
               <UserPlus />
               {t("Add members")}
             </Button>

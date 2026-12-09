@@ -75,7 +75,9 @@ declare global {
 }
 
 export default function PaymentsPage() {
-  const summary = useData(useCallback(() => getPaymentDashboardSummary(), []))
+  const summary = useData(useCallback(() => getPaymentDashboardSummary(), []), 0, {
+    key: "payments:dashboard-summary",
+  })
   const [activeTab, setActiveTab] = useState("status")
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -167,7 +169,9 @@ function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
     useCallback(
       () => listGroupObligations({ search: searchQuery, pageSize: 100, fetchAll: true }),
       [searchQuery]
-    )
+    ),
+    searchQuery,
+    { key: "payments:group-obligations" }
   )
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -393,7 +397,9 @@ function GroupReportsTab() {
     useCallback(
       () => listGroupObligations({ pageSize: 100, fetchAll: true }),
       []
-    )
+    ),
+    0,
+    { key: "payments:group-reports-obligations" }
   )
 
   const allObligations = groupsData.data?.obligations ?? []
@@ -957,7 +963,8 @@ function TransactionsTab() {
       () => listPayments({ memberId: memberId || undefined, groupOnly: true, page, pageSize: TRANSACTIONS_PAGE_SIZE }),
       [memberId, page]
     ),
-    [memberId, page]
+    [memberId, page],
+    { key: "payments:transactions" }
   )
 
   const [searchTerm, setSearchTerm] = useState("")

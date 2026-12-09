@@ -6,6 +6,7 @@ export type MemberFieldKey =
   | "full_name"
   | "gender"
   | "member_dob"
+  | "blood_group"
   | "phone_number"
   | "email"
   | "profile_photo_url"
@@ -17,6 +18,7 @@ export type MemberFieldKey =
   | "spouse_photo_link"
   | "spouse_education"
   | "spouse_occupation"
+  | "spouse_blood_group"
   | "anniversary_date"
   | "unmarried_son1_details"
   | "unmarried_son1_dob"
@@ -78,6 +80,10 @@ export interface FieldSection<K extends string = MemberFieldKey> {
 }
 
 const GENDERS = ["Male", "Female", "Other"].map((value) => ({ label: value, value }))
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((value) => ({
+  label: value,
+  value,
+}))
 const BUSINESS_DESIGNATIONS = ["Director", "Partner", "MD", "Chairperson", "Proprietor"].map(
   (value) => ({ label: value, value })
 )
@@ -91,6 +97,7 @@ export const CREATE_SECTIONS: FieldSection[] = [
       { key: "full_name", label: "Full name", type: "text", required: true, full: true, placeholder: "e.g. Rahul Mehta" },
       { key: "gender", label: "Gender", type: "select", options: GENDERS },
       { key: "member_dob", label: "Date of birth", type: "date" },
+      { key: "blood_group", label: "Blood group", type: "select", options: BLOOD_GROUPS },
     ],
   },
   {
@@ -112,6 +119,7 @@ export const CREATE_SECTIONS: FieldSection[] = [
       { key: "spouse_dob", label: "Spouse DOB", type: "date" },
       { key: "spouse_education", label: "Spouse education", type: "text" },
       { key: "spouse_occupation", label: "Spouse occupation", type: "text" },
+      { key: "spouse_blood_group", label: "Spouse blood group", type: "select", options: BLOOD_GROUPS },
       { key: "unmarried_son1_details", label: "Unmarried son 1 details", type: "text" },
       { key: "unmarried_son1_dob", label: "Unmarried son 1 DOB", type: "date" },
       { key: "unmarried_son1_education", label: "Unmarried son 1 education", type: "text" },

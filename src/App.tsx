@@ -1,49 +1,50 @@
-import { lazy, Suspense } from "react"
+import { Suspense } from "react"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AdminLayout } from "@/layouts/AdminLayout"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AuthProvider, RequireAdmin } from "@/lib/auth"
+import { lazyWithRetry } from "@/lib/lazyWithRetry"
 import { NotificationProvider } from "@/lib/notifications"
 import { APP_DOWNLOAD_CONFIG } from "@/config/appDownload"
 
-const AuthLayout = lazy(() => import("@/pages/auth/AuthLayout"))
-const LoginPage = lazy(() => import("@/pages/auth/LoginPage"))
-const SignupPage = lazy(() => import("@/pages/auth/SignupPage"))
-const DownloadAppPage = lazy(() => import("@/pages/public/DownloadAppPage"))
+const AuthLayout = lazyWithRetry(() => import("@/pages/auth/AuthLayout"))
+const LoginPage = lazyWithRetry(() => import("@/pages/auth/LoginPage"))
+const SignupPage = lazyWithRetry(() => import("@/pages/auth/SignupPage"))
+const DownloadAppPage = lazyWithRetry(() => import("@/pages/public/DownloadAppPage"))
 
-const PublicLegalLayout = lazy(() =>
+const PublicLegalLayout = lazyWithRetry(() =>
   import("@/layouts/PublicLegalLayout").then((m) => ({ default: m.PublicLegalLayout }))
 )
-const PrivacyPolicyPage = lazy(() => import("@/pages/legal/PrivacyPolicyPage"))
-const TermsConditionsPage = lazy(() => import("@/pages/legal/TermsConditionsPage"))
-const RefundPolicyPage = lazy(() => import("@/pages/legal/RefundPolicyPage"))
-const ShippingPolicyPage = lazy(() => import("@/pages/legal/ShippingPolicyPage"))
-const ContactUsPage = lazy(() => import("@/pages/legal/ContactUsPage"))
+const PrivacyPolicyPage = lazyWithRetry(() => import("@/pages/legal/PrivacyPolicyPage"))
+const TermsConditionsPage = lazyWithRetry(() => import("@/pages/legal/TermsConditionsPage"))
+const RefundPolicyPage = lazyWithRetry(() => import("@/pages/legal/RefundPolicyPage"))
+const ShippingPolicyPage = lazyWithRetry(() => import("@/pages/legal/ShippingPolicyPage"))
+const ContactUsPage = lazyWithRetry(() => import("@/pages/legal/ContactUsPage"))
 
-const DashboardPage = lazy(() => import("@/pages/dashboard/DashboardPage"))
-const MembersPage = lazy(() => import("@/pages/members/MembersPage"))
-const RegistrationsPage = lazy(() => import("@/pages/registrations/RegistrationsPage"))
-const PostHoldersPage = lazy(() => import("@/pages/post-holders/PostHoldersPage"))
-const FederationPostHoldersPage = lazy(
+const DashboardPage = lazyWithRetry(() => import("@/pages/dashboard/DashboardPage"))
+const MembersPage = lazyWithRetry(() => import("@/pages/members/MembersPage"))
+const RegistrationsPage = lazyWithRetry(() => import("@/pages/registrations/RegistrationsPage"))
+const PostHoldersPage = lazyWithRetry(() => import("@/pages/post-holders/PostHoldersPage"))
+const FederationPostHoldersPage = lazyWithRetry(
   () => import("@/pages/federation-post-holders/FederationPostHoldersPage")
 )
-const GroupsPage = lazy(() => import("@/pages/groups/GroupsPage"))
-const LocationsPage = lazy(() => import("@/pages/locations/LocationsPage"))
-const CommunityInfoPage = lazy(() => import("@/pages/community/CommunityInfoPage"))
-const EventsPage = lazy(() => import("@/pages/events/EventsPage"))
-const JainTirthsPage = lazy(() => import("@/pages/jain-tirths/JainTirthsPage"))
-const NewsPage = lazy(() => import("@/pages/news/NewsPage"))
-const NotificationsPage = lazy(() => import("@/pages/notifications/NotificationsPage"))
-const AdvertisementsPage = lazy(() => import("@/pages/ads/AdvertisementsPage"))
-const CreateAdvertisementPage = lazy(() => import("@/pages/ads/CreateAdvertisementPage"))
-const RolesPage = lazy(() => import("@/pages/roles/RolesPage"))
-const ReportsPage = lazy(() => import("@/pages/reports/ReportsPage"))
-const FeesPage = lazy(() => import("@/pages/fees/FeesPage"))
-const PaymentsPage = lazy(() => import("@/pages/payments/PaymentsPage"))
-const GroupPayPage = lazy(() => import("@/pages/payments/GroupPayPage"))
-const PaymentReportsPage = lazy(() => import("@/pages/payment-reports/PaymentReportsPage"))
-const ContributionsPage = lazy(() => import("@/pages/contributions/ContributionsPage"))
-const CelebrationsPage = lazy(() => import("@/pages/celebrations/CelebrationsPage"))
+const GroupsPage = lazyWithRetry(() => import("@/pages/groups/GroupsPage"))
+const LocationsPage = lazyWithRetry(() => import("@/pages/locations/LocationsPage"))
+const CommunityInfoPage = lazyWithRetry(() => import("@/pages/community/CommunityInfoPage"))
+const EventsPage = lazyWithRetry(() => import("@/pages/events/EventsPage"))
+const JainTirthsPage = lazyWithRetry(() => import("@/pages/jain-tirths/JainTirthsPage"))
+const NewsPage = lazyWithRetry(() => import("@/pages/news/NewsPage"))
+const NotificationsPage = lazyWithRetry(() => import("@/pages/notifications/NotificationsPage"))
+const AdvertisementsPage = lazyWithRetry(() => import("@/pages/ads/AdvertisementsPage"))
+const CreateAdvertisementPage = lazyWithRetry(() => import("@/pages/ads/CreateAdvertisementPage"))
+const RolesPage = lazyWithRetry(() => import("@/pages/roles/RolesPage"))
+const ReportsPage = lazyWithRetry(() => import("@/pages/reports/ReportsPage"))
+const FeesPage = lazyWithRetry(() => import("@/pages/fees/FeesPage"))
+const PaymentsPage = lazyWithRetry(() => import("@/pages/payments/PaymentsPage"))
+const GroupPayPage = lazyWithRetry(() => import("@/pages/payments/GroupPayPage"))
+const PaymentReportsPage = lazyWithRetry(() => import("@/pages/payment-reports/PaymentReportsPage"))
+const ContributionsPage = lazyWithRetry(() => import("@/pages/contributions/ContributionsPage"))
+const CelebrationsPage = lazyWithRetry(() => import("@/pages/celebrations/CelebrationsPage"))
 
 /** Panel pages, keyed by their path below /admin. */
 const ADMIN_PAGES: Record<string, React.ComponentType> = {

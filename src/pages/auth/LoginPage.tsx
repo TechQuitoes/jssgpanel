@@ -171,7 +171,7 @@ export default function LoginPage() {
         </Button>
 
         {/* Don't have an account? */}
-        <p className="pt-0.5 lg:pt-2 text-center text-xs text-[#8C7C6D]">
+        {/* <p className="pt-0.5 lg:pt-2 text-center text-xs text-[#8C7C6D]">
           {t("Don't have an account?")}{" "}
           <Link
             to="/signup"
@@ -179,7 +179,7 @@ export default function LoginPage() {
           >
             {t("Contact Admin")}
           </Link>
-        </p>
+        </p> */}
 
         {/* Lotus Divider with Horizontal Accents */}
         <div className="pt-1.5 lg:pt-4 flex items-center justify-center gap-3 text-[#C5A059]">

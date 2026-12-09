@@ -52,10 +52,15 @@ export default function EventsPage() {
       () => listEvents({ page, pageSize: PAGE_SIZE, search: query, eventType, timeFrame }),
       [page, query, eventType, timeFrame]
     ),
-    [page, query, eventType, timeFrame, version]
+    [page, query, eventType, timeFrame, version],
+    { key: "events:list" }
   )
-  const counts = useData(useCallback(() => getEventCounts(), []), version)
-  const types = useData(useCallback(() => getEventTypes(), []), version)
+  const counts = useData(useCallback(() => getEventCounts(), []), version, {
+    key: "events:counts",
+  })
+  const types = useData(useCallback(() => getEventTypes(), []), version, {
+    key: "events:types",
+  })
 
   const [dialog, setDialog] = useState<{ open: boolean; editing: EventRecord | null }>({
     open: false,

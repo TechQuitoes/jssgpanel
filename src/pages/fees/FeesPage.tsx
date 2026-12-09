@@ -21,9 +21,11 @@ import { getGroups } from "@/services/api/groups"
 import { getCollectionSummary } from "@/services/api/payments"
 
 export default function FeesPage() {
-  const groups = useData(useCallback(() => getGroups(), []))
-  const fees = useData(useCallback(() => getFeeConfigs(), []))
-  const summary = useData(useCallback(() => getCollectionSummary(), []))
+  const groups = useData(useCallback(() => getGroups(), []), 0, { key: "groups:fees" })
+  const fees = useData(useCallback(() => getFeeConfigs(), []), 0, { key: "fees:configs" })
+  const summary = useData(useCallback(() => getCollectionSummary(), []), 0, {
+    key: "payments:collection-summary",
+  })
   const groupMap = useMemo(() => Object.fromEntries((groups.data ?? []).map((g) => [g.id, g.name])), [groups.data])
 
   const [editing, setEditing] = useState<FeeConfig | null>(null)

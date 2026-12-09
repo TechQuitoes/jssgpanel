@@ -44,9 +44,12 @@ export default function JainTirthsPage() {
       () => listJainTirths({ page, pageSize: PAGE_SIZE, search: query, status }),
       [page, query, status]
     ),
-    [page, query, status, version]
+    [page, query, status, version],
+    { key: "jain-tirths:list" }
   )
-  const counts = useData(useCallback(() => getJainTirthCounts(), []), version)
+  const counts = useData(useCallback(() => getJainTirthCounts(), []), version, {
+    key: "jain-tirths:counts",
+  })
 
   const [dialog, setDialog] = useState<{ open: boolean; editing: JainTirthRecord | null }>({
     open: false,

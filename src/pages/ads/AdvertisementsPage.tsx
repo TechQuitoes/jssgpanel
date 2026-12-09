@@ -173,7 +173,11 @@ export default function AdvertisementsPage() {
   }, [searchInput])
 
   // Fetch groups for filter
-  const groups = useData(useCallback(() => getGroupOptions().catch(() => [] as GroupOption[]), []), version)
+  const groups = useData(
+    useCallback(() => getGroupOptions().catch(() => [] as GroupOption[]), []),
+    version,
+    { key: "groups:advertisements-filter" }
+  )
 
   // Fetch advertisements (Group / Existing Ads only so Guest Ads live in their own tab)
   const adsData = useData(
@@ -188,11 +192,14 @@ export default function AdvertisementsPage() {
         }),
       [page, selectedGroup, selectedStatus]
     ),
-    [page, selectedGroup, selectedStatus, version]
+    [page, selectedGroup, selectedStatus, version],
+    { key: "advertisements:group-list" }
   )
 
   // Fetch summary counts for Group Advertisements
-  const counts = useData(useCallback(() => getAdvertisementCounts("GROUP"), []), version)
+  const counts = useData(useCallback(() => getAdvertisementCounts("GROUP"), []), version, {
+    key: "advertisements:group-counts",
+  })
 
   // Local state for smooth, flicker-free in-place updates (optimistic UI)
   const [items, setItems] = useState<Advertisement[]>([])

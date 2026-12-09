@@ -1,5 +1,6 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios"
 import { API_BASE_URL, AUTH_UNAUTHORIZED_EVENT, apiRequest, extractMessage, getStoredToken } from "@/lib/apiClient"
+import { memoryCache } from "@/lib/cache"
 import type {
   AdPlanInput,
   AdPlanTargetRole,
@@ -47,7 +48,13 @@ adsApi.interceptors.request.use((config) => {
 
 // Intercept responses for unified error messaging & 401 handling
 adsApi.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = response.config.method?.toLowerCase()
+    if (method && method !== "get") {
+      memoryCache.invalidate("advertisements")
+    }
+    return response
+  },
   (error) => {
     if (error.response?.status === 401) {
       if (typeof window !== "undefined") {

@@ -25,8 +25,8 @@ import { getRoles, updateRolePermissions, getAdminUsers, createAdminUser, remove
 type RolePermissions = Record<PermissionKey, boolean>
 
 export default function RolesPage() {
-  const roles = useData(useCallback(() => getRoles(), []))
-  const users = useData(useCallback(() => getAdminUsers(), []))
+  const roles = useData(useCallback(() => getRoles(), []), 0, { key: "roles:list" })
+  const users = useData(useCallback(() => getAdminUsers(), []), 0, { key: "roles:admin-users" })
   const [selectedId, setSelectedId] = useState("role-super")
   const selected = (roles.data ?? []).find((r) => r.id === selectedId)
 
@@ -170,7 +170,7 @@ function PermissionMatrix({ role, onChanged }: { role: Role; onChanged: () => vo
 }
 
 function AdminUsersTab({ roles, onChanged }: { roles: Role[]; onChanged: () => void }) {
-  const users = useData(useCallback(() => getAdminUsers(), []))
+  const users = useData(useCallback(() => getAdminUsers(), []), 0, { key: "roles:admin-users-tab" })
   const roleMap = useMemo(() => Object.fromEntries(roles.map((r) => [r.id, r.name])), [roles])
   const [dialog, setDialog] = useState(false)
   const [deleting, setDeleting] = useState<AdminUser | null>(null)
