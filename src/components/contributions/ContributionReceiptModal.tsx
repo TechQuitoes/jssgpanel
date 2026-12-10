@@ -1,6 +1,8 @@
-import { useRef } from "react"
-import { Printer, X, Heart, ShieldCheck } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Download, Loader2, Printer, X, Heart, ShieldCheck } from "lucide-react"
 import type { ContributionRecord } from "@/types"
+import { getStoredToken } from "@/lib/apiClient"
+import { getReceiptDownloadUrl } from "@/services/api/payments"
 
 interface ContributionReceiptModalProps {
   contribution: ContributionRecord | null
@@ -590,6 +592,72 @@ export function ContributionReceiptModal({
   onClose,
 }: ContributionReceiptModalProps) {
   const receiptRef = useRef<HTMLDivElement>(null)
+  const iframeRef = useRef<HTMLIFrameElement>(null)
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null)
+  const [pdfLoading, setPdfLoading] = useState(false)
+  const [pdfLoadFailed, setPdfLoadFailed] = useState(false)
+
+  const isBackendRecord = Boolean(
+    contribution &&
+      (Boolean(contribution.receipt_url) ||
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contribution.id))
+  )
+  const pdfUrl =
+    contribution && isBackendRecord
+      ? contribution.receipt_url || getReceiptDownloadUrl(contribution.id)
+      : null
+  const inlinePdfUrl =
+    contribution && isBackendRecord
+      ? contribution.receipt_url
+        ? contribution.receipt_url.includes("/receipt/download") &&
+          !contribution.receipt_url.includes("inline=")
+          ? `${contribution.receipt_url}${contribution.receipt_url.includes("?") ? "&" : "?"}inline=true`
+          : contribution.receipt_url
+        : getReceiptDownloadUrl(contribution.id, true)
+      : null
+
+  useEffect(() => {
+    if (!inlinePdfUrl) {
+      setPdfBlobUrl(null)
+      setPdfLoading(false)
+      setPdfLoadFailed(false)
+      return
+    }
+
+    let cancelled = false
+    let createdUrl: string | null = null
+    setPdfLoading(true)
+    setPdfLoadFailed(false)
+    setPdfBlobUrl(null)
+
+    const token = getStoredToken()
+    fetch(inlinePdfUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const blob = await res.blob()
+        createdUrl = URL.createObjectURL(blob)
+        if (!cancelled) {
+          setPdfBlobUrl(createdUrl)
+        } else {
+          URL.revokeObjectURL(createdUrl)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPdfLoadFailed(true)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPdfLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+      if (createdUrl) URL.revokeObjectURL(createdUrl)
+    }
+  }, [inlinePdfUrl])
 
   if (!contribution) return null
 
@@ -614,6 +682,20 @@ export function ContributionReceiptModal({
   const amountInWords = convertNumberToWords(contribution.amount)
 
   const handlePrint = () => {
+    if (pdfBlobUrl && iframeRef.current?.contentWindow) {
+      try {
+        iframeRef.current.contentWindow.focus()
+        iframeRef.current.contentWindow.print()
+        return
+      } catch {
+        // Fallback to opening the PDF directly
+      }
+    }
+    if (inlinePdfUrl) {
+      window.open(inlinePdfUrl, "_blank", "noopener,noreferrer")
+      return
+    }
+
     const printWindow = window.open("", "_blank", "width=850,height=900")
     if (!printWindow) {
       window.print()
@@ -663,6 +745,15 @@ export function ContributionReceiptModal({
             <h3 className="font-semibold text-sm">Official Contribution Receipt</h3>
           </div>
           <div className="flex items-center gap-2">
+            {pdfUrl && (
+              <button
+                onClick={() => window.open(pdfUrl, "_blank", "noopener,noreferrer")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-xs hover:bg-emerald-50 transition cursor-pointer"
+              >
+                <Download className="h-4 w-4" />
+                Download PDF
+              </button>
+            )}
             <button
               onClick={handlePrint}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 transition cursor-pointer"
@@ -681,19 +772,42 @@ export function ContributionReceiptModal({
 
         {/* Scrollable Document Preview Body */}
         <div className="overflow-y-auto p-4 sm:p-6 flex justify-center bg-slate-200/70 dark:bg-slate-950/80">
-          <div
-            ref={receiptRef}
-            className="w-full flex justify-center"
-            dangerouslySetInnerHTML={{
-              __html: generateReceiptHtml(
-                contribution,
-                formattedDate,
-                amountInWords,
-                "/jssg_logo.png",
-                "/hand_icon.png"
-              ),
-            }}
-          />
+          {inlinePdfUrl ? (
+            pdfLoading ? (
+              <div className="flex h-[68vh] w-full flex-col items-center justify-center gap-2 rounded-lg border bg-white text-sm text-slate-500">
+                <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+                <span>Loading official receipt PDF…</span>
+              </div>
+            ) : pdfBlobUrl ? (
+              <iframe
+                ref={iframeRef}
+                src={pdfBlobUrl}
+                title="Official Contribution Receipt PDF"
+                className="h-[72vh] w-full rounded-lg border bg-white shadow-xs"
+              />
+            ) : pdfLoadFailed ? (
+              <iframe
+                ref={iframeRef}
+                src={inlinePdfUrl}
+                title="Official Contribution Receipt PDF"
+                className="h-[72vh] w-full rounded-lg border bg-white shadow-xs"
+              />
+            ) : null
+          ) : (
+            <div
+              ref={receiptRef}
+              className="w-full flex justify-center"
+              dangerouslySetInnerHTML={{
+                __html: generateReceiptHtml(
+                  contribution,
+                  formattedDate,
+                  amountInWords,
+                  "/jssg_logo.png",
+                  "/hand_icon.png"
+                ),
+              }}
+            />
+          )}
         </div>
 
         {/* Modal Footer */}

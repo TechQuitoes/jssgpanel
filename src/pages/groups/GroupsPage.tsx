@@ -284,6 +284,23 @@ function GroupsPage() {
       toast.error("Enter both the Group Admin name and mobile number to register the admin.")
       return
     }
+    if (!editing && adminPhone) {
+      const normalizedPhone = adminPhone.replace(/\D/g, "").slice(-10)
+      if (normalizedPhone) {
+        const existingGroups = localGroups ?? source.data?.groups ?? []
+        for (const existingGroup of existingGroups) {
+          const existingAdmin = (existingGroup.admins ?? []).find(
+            (a) => (a.phone_number ?? "").replace(/\D/g, "").slice(-10) === normalizedPhone
+          )
+          if (existingAdmin) {
+            toast.error(
+              `${existingAdmin.full_name || adminName} is already a group admin of ${existingGroup.name}.`
+            )
+            return
+          }
+        }
+      }
+    }
     setSaving(true)
     try {
       const payload: GroupInput = {
@@ -855,6 +872,7 @@ function GroupsPage() {
       <GroupMembersDialog
         key={activeMembersGroup ? `${activeMembersGroup.id}:${membersDialog?.initialTab}` : "closed"}
         group={activeMembersGroup}
+        allGroups={localGroups ?? source.data?.groups ?? []}
         initialTab={membersDialog?.initialTab ?? "members"}
         onOpenChange={(open) => !open && setMembersDialog(null)}
         onChanged={refresh}

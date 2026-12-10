@@ -6,7 +6,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  CreditCard,
+  Download,
   ExternalLink,
   Image as ImageIcon,
   IndianRupee,
@@ -14,7 +14,7 @@ import {
   Pencil,
   Phone,
   Plus,
-  Printer,
+  RefreshCw,
   RotateCcw,
   Settings,
   Trash2,
@@ -35,7 +35,7 @@ import { useAuth } from "@/lib/auth"
 import { formatCurrency, formatDate } from "@/lib/format"
 import { API_BASE_URL, getErrorMessage } from "@/lib/apiClient"
 import { cn } from "@/lib/utils"
-import type { Advertisement } from "@/types"
+import type { Advertisement, AdvertisementHistoryItem } from "@/types"
 import {
   approveAdvertisement,
   getAdvertisementCounts,
@@ -44,11 +44,11 @@ import {
   removeAd,
   updateAdvertisement,
 } from "@/services/api/ads"
+import { getReceiptDownloadUrl, listAdminAdvertisementPayments } from "@/services/api/payments"
 import { getGroupOptions, type GroupOption } from "@/services/api/groups"
 import { isSuperAdminRole } from "@/services/api/session"
 import { AdvertisementFormDialog } from "./AdvertisementFormDialog"
 import { AdvertisementPricingSettingsDialog } from "./AdvertisementPricingSettingsDialog"
-import { AdvertisementInvoiceModal } from "./AdvertisementInvoiceModal"
 import { RenewAdvertisementDialog } from "./RenewAdvertisementDialog"
 import { AdPaymentDialog } from "./AdPaymentDialog"
 import { GuestAdvertisementsTab } from "./GuestAdvertisementsTab"
@@ -113,8 +113,14 @@ export default function AdvertisementsPage() {
   const { user } = useAuth()
   const canManagePricing = isSuperAdminRole(user)
   const [searchParams, setSearchParams] = useSearchParams()
-  const requestedTab = searchParams.get("tab") === "guest" && canManagePricing ? "guest" : "group"
-  const [activeTab, setActiveTab] = useState<"group" | "guest">(requestedTab)
+  const rawTab = searchParams.get("tab")
+  const requestedTab: "group" | "guest" | "receipts" =
+    canManagePricing && rawTab === "guest"
+      ? "guest"
+      : canManagePricing && rawTab === "receipts"
+      ? "receipts"
+      : "group"
+  const [activeTab, setActiveTab] = useState<"group" | "guest" | "receipts">(requestedTab)
   const [guestPendingCount, setGuestPendingCount] = useState(0)
 
   const [page, setPage] = useState(1)
@@ -122,19 +128,19 @@ export default function AdvertisementsPage() {
   const [query, setQuery] = useState("")
   const [selectedGroup, setSelectedGroup] = useState("")
   const [selectedStatus, setSelectedStatus] = useState("")
-  const [selectedPaymentStatus, setSelectedPaymentStatus] = useState("")
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
-    if (searchParams.get("tab") === "guest" && canManagePricing) {
-      setActiveTab("guest")
+    const tab = searchParams.get("tab")
+    if (canManagePricing && (tab === "guest" || tab === "receipts")) {
+      setActiveTab(tab)
     }
   }, [searchParams, canManagePricing])
 
-  const handleTabChange = (next: "group" | "guest") => {
+  const handleTabChange = (next: "group" | "guest" | "receipts") => {
     setActiveTab(next)
-    if (next === "guest") {
-      setSearchParams({ tab: "guest" }, { replace: true })
+    if (next === "guest" || next === "receipts") {
+      setSearchParams({ tab: next }, { replace: true })
     } else {
       setSearchParams({}, { replace: true })
     }
@@ -157,7 +163,6 @@ export default function AdvertisementsPage() {
   const [previewTab, setPreviewTab] = useState<"cover" | "large">("cover")
   const [pricingOpen, setPricingOpen] = useState(false)
   const [verifyAd, setVerifyAd] = useState<Advertisement | null>(null)
-  const [invoiceAd, setInvoiceAd] = useState<Advertisement | null>(null)
   const [renewAd, setRenewAd] = useState<Advertisement | null>(null)
   const [paymentAd, setPaymentAd] = useState<Advertisement | null>(null)
 
@@ -184,10 +189,9 @@ export default function AdvertisementsPage() {
     useCallback(
       () =>
         getAdvertisements({
-          page,
-          page_size: PAGE_SIZE,
+          page: selectedStatus ? 1 : page,
+          page_size: selectedStatus ? 100 : PAGE_SIZE,
           group_id: selectedGroup || undefined,
-          status: selectedStatus || undefined,
           advertiser_type: "GROUP",
         }),
       [page, selectedGroup, selectedStatus]
@@ -272,14 +276,11 @@ export default function AdvertisementsPage() {
     }, 0)
   }, [items])
 
-  // Client-side search & payment filter fallback
+  // Client-side status & search filter
   const displayedItems = useMemo(() => {
     let list = items
-    if (selectedPaymentStatus && selectedPaymentStatus !== "all") {
-      list = list.filter((a) => {
-        const p = (a.payment_status || (Number(a.amount || 0) === 0 ? "WAIVED" : "PENDING")).toUpperCase()
-        return p === selectedPaymentStatus.toUpperCase()
-      })
+    if (selectedStatus) {
+      list = list.filter((a) => getEffectiveStatus(a) === selectedStatus)
     }
     if (!query) return list
     const q = query.toLowerCase()
@@ -291,7 +292,7 @@ export default function AdvertisementsPage() {
         a.mobile_number?.includes(q) ||
         a.group_name?.toLowerCase().includes(q)
     )
-  }, [items, query, selectedPaymentStatus])
+  }, [items, query, selectedStatus])
 
   // Table Columns matching other management pages
   const columns: Column<Advertisement>[] = [
@@ -403,63 +404,6 @@ export default function AdvertisementsPage() {
             <p className={`text-[11px] font-semibold ${isPast ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"}`}>
               to {formatDate(e)} {isPast ? "(Ended)" : ""}
             </p>
-          </div>
-        )
-      },
-    },
-    {
-      id: "payment",
-      header: "Payment",
-      cell: (a) => {
-        const val = Number(a.amount ?? a.spend ?? 0)
-        const payStatus = (a.payment_status || (val === 0 ? "WAIVED" : "PENDING")).toUpperCase()
-        const isPaid = payStatus === "PAID"
-        const isTestBypass = payStatus === "TEST_BYPASS"
-        const isWaived = payStatus === "WAIVED" || (val === 0 && !isTestBypass && !isPaid)
-
-        return (
-          <div className="flex flex-col items-start gap-1">
-            <div className="flex items-center gap-1.5">
-              {isPaid ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200/60 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300">
-                  <span className="size-1.5 rounded-full bg-emerald-500" />
-                  PAID {formatCurrency(val)}
-                </span>
-              ) : isTestBypass ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200/60 dark:bg-indigo-950/40 dark:border-indigo-800 dark:text-indigo-300">
-                  <span className="size-1.5 rounded-full bg-indigo-500" />
-                  TEST MODE {val > 0 ? formatCurrency(val) : ""}
-                </span>
-              ) : isWaived ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  WAIVED
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700 border border-amber-200/60 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300">
-                  <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  PENDING {formatCurrency(val)}
-                </span>
-              )}
-            </div>
-
-            {/* Quick action button for Payment */}
-            {isPaid ? (
-              <button
-                type="button"
-                onClick={() => setInvoiceAd(a)}
-                className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1 dark:text-blue-400"
-              >
-                <Printer className="size-3" /> Invoice
-              </button>
-            ) : !isWaived && !isTestBypass ? (
-              <button
-                type="button"
-                onClick={() => setPaymentAd(a)}
-                className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1 dark:text-emerald-400"
-              >
-                <CreditCard className="size-3" /> Pay Now
-              </button>
-            ) : null}
           </div>
         )
       },
@@ -636,7 +580,7 @@ export default function AdvertisementsPage() {
       {canManagePricing && (
         <Tabs
           value={activeTab}
-          onValueChange={(val) => handleTabChange(val as "group" | "guest")}
+          onValueChange={(val) => handleTabChange(val as "group" | "guest" | "receipts")}
           className="w-full"
         >
           <TabsList className="inline-flex h-10 bg-muted/70 p-1 rounded-xl border border-border/70">
@@ -651,12 +595,17 @@ export default function AdvertisementsPage() {
                 </span>
               )}
             </TabsTrigger>
+            <TabsTrigger value="receipts" className="rounded-lg px-4 text-xs font-semibold">
+              Ad Receipts
+            </TabsTrigger>
           </TabsList>
         </Tabs>
       )}
 
       {activeTab === "guest" && canManagePricing ? (
         <GuestAdvertisementsTab onPendingCountChange={setGuestPendingCount} />
+      ) : activeTab === "receipts" && canManagePricing ? (
+        <AdReceiptsTab />
       ) : (
         <>
           {/* Summary Mini Cards Row matching other management pages */}
@@ -710,32 +659,21 @@ export default function AdvertisementsPage() {
             key: "status",
             label: "Status",
             options: [
-              { label: "Approved / Active", value: "APPROVED" },
-              { label: "Pending", value: "PENDING" },
-              { label: "Rejected", value: "REJECTED" },
-            ],
-          },
-          {
-            key: "payment_status",
-            label: "Payment",
-            options: [
-              { label: "Paid", value: "PAID" },
-              { label: "Test Bypass", value: "TEST_BYPASS" },
-              { label: "Pending", value: "PENDING" },
-              { label: "Waived", value: "WAIVED" },
+              { label: "Active", value: "active" },
+              { label: "Deactive", value: "inactive" },
+              { label: "Expired", value: "expired" },
             ],
           },
         ]}
-        pageSize={PAGE_SIZE}
+        pageSize={selectedStatus ? 100 : PAGE_SIZE}
         currentPage={page}
-        total={adsData.data?.total}
+        total={selectedStatus ? displayedItems.length : adsData.data?.total}
         onPageChange={setPage}
         onSearchChange={setSearchInput}
         onFilterChange={(key, value) => {
           setPage(1)
           if (key === "group_id") setSelectedGroup(value === "all" ? "" : value)
           if (key === "status") setSelectedStatus(value === "all" ? "" : value)
-          if (key === "payment_status") setSelectedPaymentStatus(value === "all" ? "" : value)
         }}
       />
 
@@ -869,14 +807,6 @@ export default function AdvertisementsPage() {
         onConfirm={confirmDelete}
       />
 
-      {/* Official Advertisement Invoice Modal */}
-      {invoiceAd && (
-        <AdvertisementInvoiceModal
-          ad={invoiceAd}
-          onClose={() => setInvoiceAd(null)}
-        />
-      )}
-
       {/* Renew Advertisement Dialog (Auto-calculated end date & Payment) */}
       {renewAd && (
         <RenewAdvertisementDialog
@@ -888,7 +818,6 @@ export default function AdvertisementsPage() {
           onRenewed={(updatedAd) => {
             setItems((prev) => prev.map((item) => (item.id === updatedAd.id ? updatedAd : item)))
             counts.reload()
-            setRenewAd(null)
           }}
         />
       )}
@@ -928,6 +857,196 @@ export default function AdvertisementsPage() {
       />
         </>
       )}
+    </div>
+  )
+}
+
+function AdReceiptsTab() {
+  const [page, setPage] = useState(1)
+  const [selectedStatus, setSelectedStatus] = useState("")
+
+  const receiptsData = useData(
+    useCallback(
+      () =>
+        listAdminAdvertisementPayments({
+          page: selectedStatus ? 1 : page,
+          pageSize: selectedStatus ? 100 : 20,
+          skipCache: true,
+        }),
+      [page, selectedStatus]
+    ),
+    [page, selectedStatus],
+    { key: "advertisements:admin-receipts" }
+  )
+
+  const adsLookup = useData(
+    useCallback(async () => {
+      const first = await getAdvertisements({ page: 1, page_size: 100 })
+      const all = [...first.items]
+      for (let p = 2; p <= first.totalPages; p += 1) {
+        const next = await getAdvertisements({ page: p, page_size: 100 })
+        all.push(...next.items)
+      }
+      return all
+    }, []),
+    0,
+    { key: "advertisements:receipts-ad-status-lookup" }
+  )
+
+  const adById = useMemo(() => {
+    const map = new Map<string, Advertisement>()
+    for (const ad of adsLookup.data ?? []) {
+      map.set(ad.id, ad)
+    }
+    return map
+  }, [adsLookup.data])
+
+  const rawItems = receiptsData.data?.items
+  const items = useMemo(() => {
+    const list = rawItems ?? []
+    if (!selectedStatus) return list
+    return list.filter((r) => {
+      const ad = r.advertisement_id ? adById.get(r.advertisement_id) : undefined
+      return ad ? getEffectiveStatus(ad) === selectedStatus : false
+    })
+  }, [rawItems, selectedStatus, adById])
+
+  const pagination = receiptsData.data?.pagination ?? null
+
+  const cols: Column<AdvertisementHistoryItem>[] = [
+    {
+      id: "receipt",
+      header: "Receipt No",
+      cell: (r) => (
+        <span className="font-mono text-xs font-semibold text-primary">
+          {r.receipt_no || r.order_id}
+        </span>
+      ),
+    },
+    {
+      id: "title",
+      header: "Advertisement",
+      cell: (r) => (
+        <div>
+          <p className="font-medium text-sm">{r.title || "Advertisement"}</p>
+          <p className="text-[11px] text-muted-foreground">{r.advertiser_type || "AD"}</p>
+        </div>
+      ),
+    },
+    {
+      id: "advertiser",
+      header: "Advertiser",
+      cell: (r) => (
+        <div>
+          <p className="text-xs font-medium">{r.advertiser_name || "Advertiser"}</p>
+          {r.advertiser_phone && (
+            <p className="text-[11px] text-muted-foreground font-mono">{r.advertiser_phone}</p>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "amount",
+      header: "Amount",
+      cell: (r) => (
+        <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+          {formatCurrency(Number(r.amount || 0))}
+        </span>
+      ),
+    },
+    {
+      id: "mode",
+      header: "Mode",
+      cell: (r) => (
+        <span className="text-xs uppercase font-medium text-muted-foreground">
+          {r.payment_method || "ONLINE"}
+        </span>
+      ),
+    },
+    {
+      id: "date",
+      header: "Paid On",
+      cell: (r) => (
+        <span className="text-xs text-muted-foreground whitespace-nowrap">
+          {r.paid_at ? formatDate(r.paid_at) : formatDate(r.created_at)}
+        </span>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      headClassName: "text-right",
+      className: "text-right",
+      cell: (r) => (
+        <Button
+          size="xs"
+          variant="outline"
+          className="h-7 gap-1 text-xs"
+          onClick={() =>
+            window.open(
+              r.receipt_url || getReceiptDownloadUrl(r.id),
+              "_blank",
+              "noopener,noreferrer"
+            )
+          }
+        >
+          <Download className="size-3.5" />
+          PDF
+        </Button>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => receiptsData.reload()}
+          disabled={receiptsData.loading}
+          className="gap-1.5"
+        >
+          <RefreshCw className={receiptsData.loading ? "size-3.5 animate-spin" : "size-3.5"} />
+          Refresh Receipts
+        </Button>
+      </div>
+
+      <DataTable
+        columns={cols}
+        data={items}
+        loading={receiptsData.loading || (Boolean(selectedStatus) && adsLookup.loading)}
+        rowKey={(r) => r.id}
+        searchKeys={(r) =>
+          [
+            r.receipt_no ?? "",
+            r.title ?? "",
+            r.advertiser_name ?? "",
+            r.advertiser_phone ?? "",
+            r.transaction_id ?? "",
+          ].join(" ")
+        }
+        searchPlaceholder="Search ad receipts by receipt no, title, advertiser…"
+        filters={[
+          {
+            key: "status",
+            label: "Status",
+            options: [
+              { label: "Active", value: "active" },
+              { label: "Deactive", value: "inactive" },
+              { label: "Expired", value: "expired" },
+            ],
+          },
+        ]}
+        pageSize={selectedStatus ? 100 : 20}
+        currentPage={page}
+        total={selectedStatus ? items.length : pagination?.total}
+        onPageChange={setPage}
+        onFilterChange={(key, value) => {
+          setPage(1)
+          if (key === "status") setSelectedStatus(value === "all" ? "" : value)
+        }}
+      />
     </div>
   )
 }

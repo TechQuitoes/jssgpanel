@@ -1,4 +1,8 @@
 import type {
+  AdvertisementHistoryItem,
+  AdvertisementPaymentListResult,
+  AnnualFeeHistoryItem,
+  AnnualFeeListResult,
   ApiEnvelope,
   GroupObligationRecord,
   GroupPaymentDetail,
@@ -13,10 +17,17 @@ import type {
   PaymentTransaction,
   TransactionStatus,
 } from "@/types"
-import { apiRequest, unwrapItem, unwrapList } from "@/lib/apiClient"
+import { API_BASE_URL, apiRequest, unwrapItem, unwrapList } from "@/lib/apiClient"
+import { getAllGroups } from "@/services/api/groups"
 import { FISCAL_YEAR, db, delay, nextId } from "@/services/mock/db"
 
 const BASE = "/payments"
+
+/** Canonical backend A4 PDF receipt URL for a payment ID. */
+export function getReceiptDownloadUrl(paymentId: string, inline = false): string {
+  const base = `${API_BASE_URL}${BASE}/${encodeURIComponent(paymentId)}/receipt/download`
+  return inline ? `${base}?inline=true` : base
+}
 
 /** Global payment summary totals from `GET /api/v1/payments/summary`. */
 export async function getPaymentDashboardSummary(billingPeriod?: string): Promise<PaymentSummaryData> {
@@ -52,11 +63,17 @@ export interface GroupObligationListParams {
   page?: number
   pageSize?: number
   fetchAll?: boolean
+  skipCache?: boolean
 }
 
 export interface GroupObligationListResult {
   obligations: GroupObligationRecord[]
   pagination: ApiEnvelope<unknown>["pagination"] | null
+}
+
+function isNotDeletedRecord(record: any): boolean {
+  const status = typeof record?.status === "string" ? record.status.toUpperCase() : ""
+  return status !== "DELETED" && !record?.is_deleted && !record?.deleted_at
 }
 
 /** Group-wise payment obligations from `GET /api/v1/payments/groups`. */
@@ -72,9 +89,13 @@ export async function listGroupObligations(
   if (params.billingPeriod) query.set("billing_period", params.billingPeriod)
   if (params.search?.trim()) query.set("search", params.search.trim())
 
-  const payload = await apiRequest<ApiEnvelope<any[]>>(`${BASE}/groups?${query.toString()}`, {
-    auth: true,
-  })
+  const [payload, activeGroups] = await Promise.all([
+    apiRequest<ApiEnvelope<any[]>>(`${BASE}/groups?${query.toString()}`, {
+      auth: true,
+      skipCache: params.skipCache,
+    }),
+    getAllGroups(Boolean(params.skipCache)).catch(() => null),
+  ])
 
   let rawList = unwrapList<any>(payload)
   const pagination = payload?.pagination ?? null
@@ -91,6 +112,7 @@ export async function listGroupObligations(
         pQuery.set("page", String(p))
         return apiRequest<ApiEnvelope<any[]>>(`${BASE}/groups?${pQuery.toString()}`, {
           auth: true,
+          skipCache: params.skipCache,
         })
       })
     )
@@ -99,7 +121,23 @@ export async function listGroupObligations(
     }
   }
 
-  const obligations = rawList.map(normalizeObligation)
+  let obligations = rawList.map(normalizeObligation).filter(isNotDeletedRecord)
+
+  // Exclude obligations belonging to groups that have been deleted from `/groups`
+  if (activeGroups !== null) {
+    const activeGroupIds = new Set(
+      activeGroups.filter(isNotDeletedRecord).map((g) => g.id)
+    )
+    obligations = obligations.filter((o) => activeGroupIds.has(o.group_id))
+  }
+
+  // Enforce search strictly on group_name
+  const searchTerm = params.search?.trim().toLowerCase()
+  if (searchTerm) {
+    obligations = obligations.filter((o) =>
+      (o.group_name ?? "").toLowerCase().includes(searchTerm)
+    )
+  }
 
   return {
     obligations,
@@ -241,6 +279,65 @@ export async function getPaymentById(id: string): Promise<PaymentRecord> {
     auth: true,
   })
   return unwrapItem<PaymentRecord>(payload)
+}
+
+export interface AdminReceiptListParams {
+  groupId?: string
+  billingPeriod?: string
+  search?: string
+  status?: string
+  page?: number
+  pageSize?: number
+  skipCache?: boolean
+}
+
+/** Admin Panel (Super Admin): all Annual Group Fee transactions & receipts from `GET /api/v1/payments/admin/annual`. */
+export async function listAdminAnnualPayments(
+  params: AdminReceiptListParams = {}
+): Promise<AnnualFeeListResult> {
+  const page = params.page ?? 1
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  })
+  if (params.groupId) query.set("group_id", params.groupId)
+  if (params.billingPeriod) query.set("billing_period", params.billingPeriod)
+  if (params.search?.trim()) query.set("search", params.search.trim())
+  if (params.status) query.set("status", params.status)
+
+  const payload = await apiRequest<ApiEnvelope<AnnualFeeHistoryItem[]>>(
+    `${BASE}/admin/annual?${query.toString()}`,
+    { auth: true, skipCache: params.skipCache }
+  )
+  return {
+    items: unwrapList<AnnualFeeHistoryItem>(payload),
+    pagination: payload?.pagination ?? null,
+  }
+}
+
+/** Admin Panel (Super Admin): all Advertisement transactions & receipts from `GET /api/v1/payments/admin/advertisements`. */
+export async function listAdminAdvertisementPayments(
+  params: AdminReceiptListParams = {}
+): Promise<AdvertisementPaymentListResult> {
+  const page = params.page ?? 1
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  })
+  if (params.groupId) query.set("group_id", params.groupId)
+  if (params.search?.trim()) query.set("search", params.search.trim())
+  if (params.status) query.set("status", params.status)
+
+  const payload = await apiRequest<ApiEnvelope<AdvertisementHistoryItem[]>>(
+    `${BASE}/admin/advertisements?${query.toString()}`,
+    { auth: true, skipCache: params.skipCache }
+  )
+  return {
+    items: unwrapList<AdvertisementHistoryItem>(payload),
+    pagination: payload?.pagination ?? null,
+  }
 }
 
 export interface TransactionFilters {

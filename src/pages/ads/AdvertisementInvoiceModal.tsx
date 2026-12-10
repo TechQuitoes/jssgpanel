@@ -1,7 +1,8 @@
 import { useRef } from "react"
-import { Printer, X, Building, ShieldCheck, Megaphone } from "lucide-react"
+import { Download, Printer, X, Building, ShieldCheck, Megaphone } from "lucide-react"
 import type { Advertisement } from "@/types"
 import { formatCurrency, formatDate } from "@/lib/format"
+import { getReceiptDownloadUrl } from "@/services/api/payments"
 
 interface AdvertisementInvoiceModalProps {
   ad: Advertisement | null
@@ -141,6 +142,21 @@ export function AdvertisementInvoiceModal({ ad, onClose }: AdvertisementInvoiceM
             <h3 className="font-semibold text-sm">Advertisement Subscription Invoice</h3>
           </div>
           <div className="flex items-center gap-2">
+            {ad.payment_id && (
+              <button
+                onClick={() =>
+                  window.open(
+                    getReceiptDownloadUrl(ad.payment_id!),
+                    "_blank",
+                    "noopener,noreferrer"
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 shadow-sm hover:bg-blue-50 transition"
+              >
+                <Download className="h-4 w-4" />
+                Download PDF
+              </button>
+            )}
             <button
               onClick={handlePrint}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 transition"

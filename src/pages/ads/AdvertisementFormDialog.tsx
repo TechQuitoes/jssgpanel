@@ -20,7 +20,6 @@ import { API_BASE_URL, getErrorMessage } from "@/lib/apiClient"
 import type { Advertisement, SubscriptionDurationOption } from "@/types"
 import {
   getSubscriptionDurations,
-  submitAdvertisementWithFiles,
   updateAdvertisement,
   uploadAdvertisementCoverImage,
   uploadAdvertisementLargeImage,
@@ -28,6 +27,7 @@ import {
 import { getGroupOptions, type GroupOption } from "@/services/api/groups"
 import { isGroupAdminRole } from "@/services/api/session"
 import { SubscriptionPlanSelector } from "./SubscriptionPlanSelector"
+import { SubscribeAdvertisementFlow } from "./SubscribeAdvertisementFlow"
 
 interface AdvertisementFormDialogProps {
   open: boolean
@@ -125,52 +125,39 @@ export function AdvertisementFormDialog({
   }, [])
 
   useEffect(() => {
+    if (!open || !editing) return
     loadGroups()
     getSubscriptionDurations()
       .then(setDurations)
       .catch(() => toast.error("Could not load subscription plans. Please try again."))
-  }, [loadGroups])
+  }, [open, editing, loadGroups])
 
   // Populate form on open/editing
   useEffect(() => {
-    if (!open) return
+    if (!open || !editing) return
     setCoverCropFile(null)
 
     loadGroups().then((opts) => {
-      if (editing) {
-        setTitle(editing.title || "")
-        setGroupId(editing.group_id || (opts[0]?.id ?? ""))
-        setPersonName(editing.person_name || editing.personName || "")
-        setMobileNumber(editing.mobile_number || editing.mobileNumber || "")
-        const sDate = editing.start_date?.slice(0, 10) || editing.startDate?.slice(0, 10) || todayIso()
-        const months = editing.subscription_months || 1
-        setStartDate(sDate)
-        setSubscriptionMonths(months)
-        // Auto-calculate end date from start date & subscription months
-        setEndDate(calculateEndDate(sDate, months))
-        setCoverImage({
-          file: null,
-          preview: resolveImageUrl(editing.cover_image_url || editing.coverImageUrl) || null,
-        })
-        setLargeImage({
-          file: null,
-          preview: resolveImageUrl(editing.large_image_url || editing.largeImageUrl) || null,
-        })
-      } else {
-        setTitle("")
-        const defaultGid = user?.group_id || opts[0]?.id || ""
-        setGroupId(defaultGid)
-        setPersonName(user?.full_name ?? "")
-        setMobileNumber(user?.phone_number ? user.phone_number.replace(/\D/g, "").slice(-10) : "")
-        const initialMonths = 1
-        setSubscriptionMonths(initialMonths)
-        setStartDate(todayIso())
-        setEndDate(calculateEndDate(todayIso(), initialMonths))
-        setCoverImage({ file: null, preview: null })
-        setLargeImage({ file: null, preview: null })
-      }
+      setTitle(editing.title || "")
+      setGroupId(editing.group_id || (opts[0]?.id ?? ""))
+      setPersonName(editing.person_name || editing.personName || "")
+      setMobileNumber(editing.mobile_number || editing.mobileNumber || "")
+      const sDate = editing.start_date?.slice(0, 10) || editing.startDate?.slice(0, 10) || todayIso()
+      const months = editing.subscription_months || 1
+      setStartDate(sDate)
+      setSubscriptionMonths(months)
+      // Auto-calculate end date from start date & subscription months
+      setEndDate(calculateEndDate(sDate, months))
+      setCoverImage({
+        file: null,
+        preview: resolveImageUrl(editing.cover_image_url || editing.coverImageUrl) || null,
+      })
+      setLargeImage({
+        file: null,
+        preview: resolveImageUrl(editing.large_image_url || editing.largeImageUrl) || null,
+      })
     })
-  }, [open, editing, user, loadGroups])
+  }, [open, editing, loadGroups])
 
   const handleStartDateChange = (val: string) => {
     setStartDate(val)
@@ -255,6 +242,7 @@ export function AdvertisementFormDialog({
   }
 
   const handleSave = async () => {
+    if (!editing) return
     const errorMsg = validate()
     if (errorMsg) {
       toast.error(errorMsg)
@@ -265,44 +253,25 @@ export function AdvertisementFormDialog({
     try {
       const cleanPhone = mobileNumber.replace(/\D/g, "")
 
-      if (editing) {
-        await updateAdvertisement(editing.id, {
-          title: title.trim(),
-          group_id: groupId || null,
-          person_name: personName.trim(),
-          mobile_number: cleanPhone,
-          start_date: startDate,
-          end_date: endDate,
-          subscription_months: selectedPlan?.months ?? subscriptionMonths,
-          amount: selectedPlan ? Number(selectedPlan.price) : undefined,
-        })
+      await updateAdvertisement(editing.id, {
+        title: title.trim(),
+        group_id: groupId || null,
+        person_name: personName.trim(),
+        mobile_number: cleanPhone,
+        start_date: startDate,
+        end_date: endDate,
+        subscription_months: selectedPlan?.months ?? subscriptionMonths,
+        amount: selectedPlan ? Number(selectedPlan.price) : undefined,
+      })
 
-        if (coverImage.file) {
-          await uploadAdvertisementCoverImage(editing.id, coverImage.file)
-        }
-        if (largeImage.file) {
-          await uploadAdvertisementLargeImage(editing.id, largeImage.file)
-        }
-
-        toast.success("Advertisement updated successfully")
-      } else {
-        // Create new ad with images
-        await submitAdvertisementWithFiles({
-          title: title.trim(),
-          groupId: groupId || null,
-          startDate,
-          endDate,
-          personName: personName.trim(),
-          mobileNumber: cleanPhone,
-          subscriptionMonths,
-          amount: selectedPlan ? Number(selectedPlan.price) : null,
-          coverImage: coverImage.file,
-          largeImage: largeImage.file,
-        })
-
-        toast.success("Advertisement created successfully")
+      if (coverImage.file) {
+        await uploadAdvertisementCoverImage(editing.id, coverImage.file)
+      }
+      if (largeImage.file) {
+        await uploadAdvertisementLargeImage(editing.id, largeImage.file)
       }
 
+      toast.success("Advertisement updated successfully")
       onSaved()
       onOpenChange(false)
     } catch (error) {
@@ -310,6 +279,29 @@ export function AdvertisementFormDialog({
     } finally {
       setSaving(false)
     }
+  }
+
+  if (!editing) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-h-[95vh] overflow-y-auto sm:max-w-xl p-6">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Subscribe Advertisement</DialogTitle>
+            <DialogDescription>
+              Choose a subscription plan, add advertisement details, and complete payment.
+            </DialogDescription>
+          </DialogHeader>
+          <SubscribeAdvertisementFlow
+            active={open}
+            onSuccess={() => {
+              onSaved()
+              onOpenChange(false)
+            }}
+            onCreatedPending={onSaved}
+          />
+        </DialogContent>
+      </Dialog>
+    )
   }
 
   return (

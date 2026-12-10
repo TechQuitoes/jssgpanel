@@ -6,8 +6,11 @@ import type {
   ContributionRecord,
 } from "@/types"
 import { apiRequest, unwrapItem, unwrapList } from "@/lib/apiClient"
+import { getReceiptDownloadUrl } from "@/services/api/payments"
+import { getStoredUser, isSuperAdminRole } from "@/services/api/session"
 
 const BASE = "/payments/contributions"
+const ADMIN_BASE = "/payments/admin/contributions"
 const LOCAL_STORAGE_KEY = "jssg_local_contributions"
 
 function getLocalContributions(): ContributionRecord[] {
@@ -44,11 +47,15 @@ function normalizeContribution(raw: any): ContributionRecord {
     raw?.phone_number ||
     null
 
+  const recordId = String(raw.id || `cnt_${Date.now()}`)
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recordId)
+
   return {
-    id: String(raw.id || `cnt_${Date.now()}`),
+    id: recordId,
     order_id: String(raw.order_id || `ORD-${Date.now()}`),
     transaction_id: raw.transaction_id || raw.provider_reference || `TXN-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
     receipt_no: raw.receipt_no || `REC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+    receipt_url: raw.receipt_url || (isUuid ? getReceiptDownloadUrl(recordId) : null),
     amount: Number(raw.amount || 0),
     currency: raw.currency || "INR",
     status: raw.status || "SUCCESS",
@@ -80,8 +87,10 @@ export async function listContributions(
   let apiRecords: ContributionRecord[] = []
   let pagination: ContributionListResult["pagination"] = null
 
+  const listEndpoint = isSuperAdminRole(getStoredUser()) ? ADMIN_BASE : BASE
+
   try {
-    const payload = await apiRequest<ApiEnvelope<any[]>>(`${BASE}?${query.toString()}`, {
+    const payload = await apiRequest<ApiEnvelope<any[]>>(`${listEndpoint}?${query.toString()}`, {
       auth: true,
     })
     const rawList = unwrapList<any>(payload)
@@ -98,7 +107,7 @@ export async function listContributions(
         })
         if (params.groupId) nextQuery.set("group_id", params.groupId)
         extraPagePromises.push(
-          apiRequest<ApiEnvelope<any[]>>(`${BASE}?${nextQuery.toString()}`, { auth: true })
+          apiRequest<ApiEnvelope<any[]>>(`${listEndpoint}?${nextQuery.toString()}`, { auth: true })
             .then((res) => unwrapList<any>(res).map(normalizeContribution))
             .catch(() => [])
         )

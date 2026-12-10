@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { Info, Loader2 } from "lucide-react"
 import { getErrorMessage } from "@/lib/apiClient"
+import { useAuth } from "@/lib/auth"
+import { memoryCache } from "@/lib/cache"
 import {
   Dialog,
   DialogContent,
@@ -15,9 +17,10 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useData } from "@/lib/useData"
 import { SearchableSelect } from "@/components/SearchableSelect"
-import type { MemberRecord } from "@/types"
+import type { GroupRecord, MemberRecord } from "@/types"
 import { changeUserRole } from "@/services/api/users"
-import { getGroupOptions, type GroupOption } from "@/services/api/groups"
+import { getAllGroups } from "@/services/api/groups"
+import { isGroupAdminRole } from "@/services/api/session"
 
 /** The panel offers exactly these three login roles — nothing else may be picked. */
 const ROLES: { name: string; description: string }[] = [
@@ -35,11 +38,14 @@ interface RoleDialogProps {
 }
 
 export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
+  const { user: currentUser } = useAuth()
+  const currentIsGroupAdmin = isGroupAdminRole(currentUser)
+
   // Keyed by member id by the parent, so the state starts from that member.
   const groups = useData(
-    useCallback(() => getGroupOptions().catch(() => [] as GroupOption[]), []),
+    useCallback(() => getAllGroups().catch(() => [] as GroupRecord[]), []),
     0,
-    { key: "groups:role-options" }
+    { key: "groups:role-options-full" }
   )
 
   const [roleName, setRoleName] = useState(member?.user?.role?.name ?? "MEMBER")
@@ -78,11 +84,39 @@ export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
   const user = member?.user ?? null
   const needsGroup = roleName === "GROUP_ADMIN"
   const currentRole = member?.user?.role?.name ?? "MEMBER"
+  const targetIsSuperAdmin = currentRole.trim().toUpperCase() === "SUPER_ADMIN"
+  const blockedByGroupAdminAccess = currentIsGroupAdmin && targetIsSuperAdmin
   const currentGroupId =
     (member?.user as any)?.group_id ||
     member?.group_memberships?.find((m) => m.is_primary)?.group_id ||
     member?.group_id ||
     null
+
+  const adminOfGroups = useMemo(() => {
+    if (!member) return [] as GroupRecord[]
+    return (groups.data ?? []).filter((g) =>
+      (g.admins ?? []).some((a) => a.id === user?.id || a.id === member.id)
+    )
+  }, [groups.data, member, user?.id])
+
+  const existingOtherAdminGroupName = useMemo(() => {
+    if (!needsGroup || groupId === NO_GROUP_VALUE) return null
+    const conflict = adminOfGroups.find((g) => g.id !== groupId)
+    if (conflict) return conflict.name
+    if (currentRole.trim().toUpperCase() === "GROUP_ADMIN" && currentGroupId && currentGroupId !== groupId) {
+      return (
+        (groups.data ?? []).find((g) => g.id === currentGroupId)?.name ??
+        (member?.user as any)?.group_name ??
+        "another group"
+      )
+    }
+    return null
+  }, [needsGroup, groupId, adminOfGroups, currentRole, currentGroupId, groups.data, member?.user])
+
+  const soloAdminGroup = useMemo(
+    () => adminOfGroups.find((g) => (g.admins ?? []).length <= 1) ?? null,
+    [adminOfGroups]
+  )
 
   const unchanged =
     currentRole === roleName &&
@@ -90,13 +124,32 @@ export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
 
   const save = async () => {
     if (!member || !user) return
+    if (blockedByGroupAdminAccess) {
+      toast.error("Group Admins do not have access to change a Super Admin's role.")
+      return
+    }
+    if (currentIsGroupAdmin && roleName === "SUPER_ADMIN") {
+      toast.error("Group Admins cannot assign the Super Admin role.")
+      return
+    }
     if (needsGroup && groupId === NO_GROUP_VALUE) {
       toast.error("Pick the group this Group Admin will run.")
+      return
+    }
+    if (existingOtherAdminGroupName) {
+      toast.error(`${member.full_name} is already a group admin of ${existingOtherAdminGroupName}.`)
+      return
+    }
+    if (soloAdminGroup && (!needsGroup || groupId !== soloAdminGroup.id)) {
+      toast.error(
+        `${member.full_name} is the only group admin of ${soloAdminGroup.name} and cannot be removed.`
+      )
       return
     }
     setSaving(true)
     try {
       await changeUserRole(user.id, roleName, needsGroup ? groupId : null)
+      memoryCache.invalidate("groups")
       toast.success(`${member.full_name} is now ${roleName}`)
       onSaved()
       onOpenChange(false)
@@ -107,6 +160,9 @@ export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
     }
   }
 
+  const availableRoles = currentIsGroupAdmin
+    ? ROLES.filter((role) => role.name !== "SUPER_ADMIN")
+    : ROLES
   const groupOptions = (groups.data ?? []).map((g) => ({ value: g.id, label: g.name }))
   const selectedRole = ROLES.find((role) => role.name === roleName)
 
@@ -130,14 +186,24 @@ export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
                 </p>
               )}
 
+              {blockedByGroupAdminAccess && (
+                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-400">
+                  Group Admins do not have access to change a Super Admin&apos;s role.
+                </p>
+              )}
+
               <div className="space-y-1.5">
                 <p className="text-xs text-muted-foreground">Role</p>
-                <Select value={roleName} onValueChange={setRoleName} disabled={!user}>
+                <Select
+                  value={roleName}
+                  onValueChange={setRoleName}
+                  disabled={!user || blockedByGroupAdminAccess}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select a role" />
                   </SelectTrigger>
                   <SelectContent>
-                    {ROLES.map((role) => (
+                    {availableRoles.map((role) => (
                       <SelectItem key={role.name} value={role.name}>
                         {role.name}
                       </SelectItem>
@@ -164,8 +230,13 @@ export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
                       placeholder="Search and select a group…"
                       searchPlaceholder="Type a group name…"
                       emptyText="No group matched. Create it under Group Management first."
-                      disabled={!user}
+                      disabled={!user || blockedByGroupAdminAccess}
                     />
+                  )}
+                  {existingOtherAdminGroupName && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                      {member.full_name} is already a group admin of {existingOtherAdminGroupName}.
+                    </p>
                   )}
                   {groups.error && (
                     <p className="text-xs text-destructive">
@@ -173,6 +244,13 @@ export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
                     </p>
                   )}
                 </div>
+              )}
+
+              {soloAdminGroup && (!needsGroup || groupId !== soloAdminGroup.id) && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                  {member.full_name} is the only group admin of {soloAdminGroup.name} and cannot be
+                  removed.
+                </p>
               )}
 
               <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -190,6 +268,7 @@ export function RoleDialog({ member, onOpenChange, onSaved }: RoleDialogProps) {
                 onClick={save}
                 disabled={
                   !user ||
+                  blockedByGroupAdminAccess ||
                   saving ||
                   unchanged ||
                   (needsGroup && groupId === NO_GROUP_VALUE) ||

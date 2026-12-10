@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import {
   Calendar,
@@ -128,9 +128,8 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
     useCallback(
       () =>
         getGuestAdPayments({
-          page,
-          page_size: PAGE_SIZE,
-          status: selectedStatus || undefined,
+          page: selectedStatus ? 1 : page,
+          page_size: selectedStatus ? 100 : PAGE_SIZE,
           payment_status: selectedPaymentStatus || undefined,
           search: query || undefined,
         }),
@@ -150,6 +149,11 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
       onPendingCountChange?.(guestData.data.summary.pending_approval)
     }
   }, [guestData.data, onPendingCountChange])
+
+  const displayedItems = useMemo(() => {
+    if (!selectedStatus) return items
+    return items.filter((a) => getEffectiveGuestStatus(a) === selectedStatus)
+  }, [items, selectedStatus])
 
   const summary = guestData.data?.summary
 
@@ -545,7 +549,7 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
       {/* Guest Ads & Payments DataTable */}
       <DataTable
         columns={columns}
-        data={items}
+        data={displayedItems}
         loading={guestData.loading}
         rowKey={(a) => a.id}
         searchPlaceholder="Search by guest name, mobile, ad title, or txn ID…"
@@ -554,13 +558,11 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
         filters={[
           {
             key: "status",
-            label: "Approval Status",
+            label: "Status",
             options: [
-              { label: "Pending Approval", value: "PENDING_APPROVAL" },
-              { label: "Approved / Live", value: "APPROVED" },
-              { label: "Awaiting Payment", value: "DRAFT" },
-              { label: "Rejected", value: "REJECTED" },
-              { label: "Expired", value: "EXPIRED" },
+              { label: "Active", value: "active" },
+              { label: "Deactive", value: "inactive" },
+              { label: "Expired", value: "expired" },
             ],
           },
           {
@@ -575,9 +577,9 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
             ],
           },
         ]}
-        pageSize={PAGE_SIZE}
+        pageSize={selectedStatus ? 100 : PAGE_SIZE}
         currentPage={page}
-        total={guestData.data?.total}
+        total={selectedStatus ? displayedItems.length : guestData.data?.total}
         onPageChange={setPage}
         onSearchChange={setSearchInput}
         onFilterChange={(key, value) => {

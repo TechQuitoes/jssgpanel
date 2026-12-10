@@ -1,14 +1,12 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
-import { useNavigate } from "react-router-dom"
+import { useCallback, useMemo, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import {
   AlertCircle,
-  CalendarClock,
   CreditCard,
-  Eye,
+  Download,
   FileSpreadsheet,
   Filter,
-  Plus,
   Printer,
   ReceiptText,
   RefreshCw,
@@ -18,7 +16,6 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -31,42 +28,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { DataTable, type Column } from "@/components/DataTable"
 import { PageHeader } from "@/components/PageHeader"
 import { StatusBadge } from "@/components/StatusBadge"
+import { memoryCache } from "@/lib/cache"
 import { useData } from "@/lib/useData"
 import { downloadCSV } from "@/lib/csv"
-import { formatCurrency, formatDate, formatDateTime } from "@/lib/format"
+import { formatCurrency } from "@/lib/format"
 import { getErrorMessage } from "@/lib/apiClient"
 import { PaymentSettingsTab } from "./PaymentSettingsTab"
-import type {
-  PaymentRecord,
-} from "@/types"
 import {
-  getPaymentById,
   getPaymentDashboardSummary,
+  getReceiptDownloadUrl,
+  listAdminAnnualPayments,
   listGroupObligations,
-  listPayments,
 } from "@/services/api/payments"
-
-const TRANSACTIONS_PAGE_SIZE = 8
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function shortId(value: string | null | undefined): string {
-  if (!value) return "—"
-  return value.length > 14 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value
-}
-
-function amountValue(value: string | number | null | undefined): number | null {
-  if (value === null || value === undefined || value === "") return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-function formatAmount(value: string | number | null | undefined): string {
-  const parsed = amountValue(value)
-  return parsed === null ? "—" : formatCurrency(parsed)
-}
 
 declare global {
   interface Window {
@@ -78,17 +53,29 @@ export default function PaymentsPage() {
   const summary = useData(useCallback(() => getPaymentDashboardSummary(), []), 0, {
     key: "payments:dashboard-summary",
   })
-  const [activeTab, setActiveTab] = useState("status")
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawTab = searchParams.get("tab")
+  const activeTab =
+    rawTab === "reports" || rawTab === "receipts" || rawTab === "settings"
+      ? rawTab
+      : "status"
   const [refreshKey, setRefreshKey] = useState(0)
 
+  const setActiveTab = useCallback(
+    (tab: string) => {
+      if (tab === "status") {
+        setSearchParams({})
+      } else {
+        setSearchParams({ tab })
+      }
+    },
+    [setSearchParams]
+  )
+
   const handleSettingsUpdated = () => {
+    memoryCache.invalidate("payments")
     summary.reload()
     setRefreshKey((k) => k + 1)
-  }
-
-  const handleRecordPayment = () => {
-    toast.info("Select a group below to record payments via Super Admin Checkout or Payment Link.")
-    setActiveTab("status")
   }
 
   return (
@@ -97,20 +84,16 @@ export default function PaymentsPage() {
         title="Payment Module"
         description="Dual-workflow group payment collection, settings configuration, and transaction ledger"
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant={activeTab === "settings" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setActiveTab("settings")}
-            >
-              <Settings className="size-4" />
-              Payment Settings
-            </Button>
-            <Button size="sm" onClick={handleRecordPayment}>
-              <Plus className="size-4" />
-              Collect Payment
-            </Button>
-          </div>
+          <Button
+            variant={activeTab === "settings" ? "default" : "outline"}
+            size="sm"
+            onClick={() =>
+              setActiveTab(activeTab === "settings" ? "status" : "settings")
+            }
+          >
+            <Settings className="size-4" />
+            Payment Settings
+          </Button>
         }
       />
 
@@ -139,18 +122,17 @@ export default function PaymentsPage() {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="status">Group-wise Status</TabsTrigger>
-          <TabsTrigger value="transactions">Transactions</TabsTrigger>
           <TabsTrigger value="reports">Payment Reports</TabsTrigger>
-          <TabsTrigger value="settings">Payment Settings</TabsTrigger>
+          <TabsTrigger value="receipts">Annual Fee Receipts</TabsTrigger>
         </TabsList>
         <TabsContent value="status" className="pt-2">
           <GroupStatusTab key={`status-${refreshKey}`} onLedgerUpdated={summary.reload} />
         </TabsContent>
-        <TabsContent value="transactions" className="pt-2">
-          <TransactionsTab />
-        </TabsContent>
         <TabsContent value="reports" className="pt-2">
           <GroupReportsTab key={`reports-${refreshKey}`} />
+        </TabsContent>
+        <TabsContent value="receipts" className="pt-2">
+          <AnnualFeeReceiptsTab key={`receipts-${refreshKey}`} />
         </TabsContent>
         <TabsContent value="settings" className="pt-2">
           <PaymentSettingsTab onSettingsUpdated={handleSettingsUpdated} />
@@ -163,28 +145,36 @@ export default function PaymentsPage() {
 function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
   const navigate = useNavigate()
   const [search, setSearch] = useState("")
-  const [searchQuery, setSearchQuery] = useState("")
 
   const groupsData = useData(
     useCallback(
-      () => listGroupObligations({ search: searchQuery, pageSize: 100, fetchAll: true }),
-      [searchQuery]
+      () => listGroupObligations({ pageSize: 100, fetchAll: true }),
+      []
     ),
-    searchQuery,
+    0,
     { key: "payments:group-obligations" }
   )
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    setSearchQuery(search.trim())
+    setSearch((s) => s.trim())
   }
 
   const handleRefresh = () => {
+    memoryCache.invalidate("payments")
+    memoryCache.invalidate("groups")
     groupsData.reload()
     onLedgerUpdated()
   }
 
-  const rows = groupsData.data?.obligations ?? []
+  const allRows = groupsData.data?.obligations
+  const searchQuery = search.trim()
+  const rows = useMemo(() => {
+    const list = allRows ?? []
+    if (!searchQuery) return list
+    const q = searchQuery.toLowerCase()
+    return list.filter((g) => (g.group_name ?? "").toLowerCase().includes(q))
+  }, [allRows, searchQuery])
 
   return (
     <div className="space-y-4">
@@ -209,10 +199,7 @@ function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => {
-                setSearch("")
-                setSearchQuery("")
-              }}
+              onClick={() => setSearch("")}
             >
               Clear
             </Button>
@@ -289,10 +276,6 @@ function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
                       >
                         {group.group_name}
                       </CardTitle>
-                      <CardDescription className="flex items-center gap-1.5 pt-1 text-[11px]">
-                        <CalendarClock className="size-3 text-primary shrink-0" />
-                        <span>Due: {formatDate(group.due_date || "2027-03-31")}</span>
-                      </CardDescription>
                     </div>
                     <StatusBadge status={group.status} className="shrink-0" />
                   </div>
@@ -347,37 +330,15 @@ function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
                 </CardContent>
 
                 <CardFooter className="p-3 pt-2 border-t bg-muted/10">
-                  {canCollect ? (
-                    <div className="flex items-center gap-2 w-full">
-                      <Button
-                        size="sm"
-                        className="flex-1 h-8 text-xs bg-[#0f5132] hover:bg-[#0c4027] text-white gap-1.5"
-                        onClick={() => navigate(`/admin/payments/pay/${group.group_id}`)}
-                      >
-                        <CreditCard className="size-3.5" />
-                        Pay Now
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 h-8 text-xs gap-1.5"
-                        onClick={() => navigate(`/admin/payments/pay/${group.group_id}`)}
-                      >
-                        <Eye className="size-3.5" />
-                        Ledger & History
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="w-full h-8 text-xs gap-1.5"
-                      onClick={() => navigate(`/admin/payments/pay/${group.group_id}`)}
-                    >
-                      <Eye className="size-3.5" />
-                      View Ledger & History
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    disabled={!canCollect}
+                    className="w-full h-8 text-xs bg-[#0f5132] hover:bg-[#0c4027] text-white gap-1.5 disabled:opacity-50"
+                    onClick={() => navigate(`/admin/payments/pay/${group.group_id}`)}
+                  >
+                    <CreditCard className="size-3.5" />
+                    {isPaid ? "Paid" : isNotApplicable ? "Not Applicable" : "Pay Now"}
+                  </Button>
                 </CardFooter>
               </Card>
             )
@@ -472,7 +433,6 @@ function GroupReportsTab() {
       "Collected Amount (Rs)",
       "Outstanding Amount (Rs)",
       "Collection %",
-      "Due Date",
       "Billing Period",
     ]
 
@@ -496,7 +456,6 @@ function GroupReportsTab() {
         g.collected_amount,
         g.pending_amount,
         `${g.collection_percentage}%`,
-        g.due_date || "2027-03-31",
         g.billing_period,
       ]
     })
@@ -512,7 +471,6 @@ function GroupReportsTab() {
       totals.collected,
       totals.outstanding,
       totals.expected > 0 ? `${Math.round((totals.collected / totals.expected) * 100)}%` : "0%",
-      "",
       "",
     ])
 
@@ -752,7 +710,11 @@ function GroupReportsTab() {
               <Button
                 variant="outline"
                 size="icon-sm"
-                onClick={() => groupsData.reload()}
+                onClick={() => {
+                  memoryCache.invalidate("payments")
+                  memoryCache.invalidate("groups")
+                  groupsData.reload()
+                }}
                 disabled={groupsData.loading}
                 title="Refresh report data"
                 className="h-8 w-8"
@@ -864,7 +826,6 @@ function GroupReportsTab() {
                       <TableCell className="font-medium text-foreground">
                         <div className="leading-tight">
                           <p className="font-semibold text-xs sm:text-sm line-clamp-2 max-w-xs break-words" title={g.group_name}>{g.group_name}</p>
-                          <p className="text-[10px] text-muted-foreground">Due: {formatDate(g.due_date || "2027-03-31")}</p>
                         </div>
                       </TableCell>
                       <TableCell className="text-center">
@@ -948,308 +909,235 @@ function MiniCard({ label, value, tone = "text-foreground" }: { label: string; v
   )
 }
 
-function TransactionsTab() {
+function AnnualFeeReceiptsTab() {
+  const [search, setSearch] = useState("")
+  const [appliedSearch, setAppliedSearch] = useState("")
   const [page, setPage] = useState(1)
-  const [memberId, setMemberId] = useState("")
-  const [memberError, setMemberError] = useState<string | null>(null)
-  const [detailOpen, setDetailOpen] = useState(false)
-  const [detail, setDetail] = useState<PaymentRecord | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [detailError, setDetailError] = useState<string | null>(null)
-  const detailRequest = useRef(0)
 
-  const payments = useData(
+  const receiptsData = useData(
     useCallback(
-      () => listPayments({ memberId: memberId || undefined, groupOnly: true, page, pageSize: TRANSACTIONS_PAGE_SIZE }),
-      [memberId, page]
+      () =>
+        listAdminAnnualPayments({
+          page,
+          pageSize: 20,
+          search: appliedSearch || undefined,
+          skipCache: true,
+        }),
+      [page, appliedSearch]
     ),
-    [memberId, page],
-    { key: "payments:transactions" }
+    [page, appliedSearch],
+    { key: "payments:admin-annual-receipts" }
   )
 
-  const [searchTerm, setSearchTerm] = useState("")
-  const rows = payments.data?.payments ?? []
-  const memberFiltered = Boolean(memberId)
-  const hasNextPage = memberFiltered ? rows.length === TRANSACTIONS_PAGE_SIZE : undefined
+  const items = receiptsData.data?.items ?? []
+  const pagination = receiptsData.data?.pagination ?? null
 
-  const displayedRows = useMemo(() => {
-    // Only show group transactions
-    const groupOnlyRows = rows.filter(
-      (r) => r.workflow !== "MEMBER_CONTRIBUTION" && Boolean(r.group_name || r.group_id)
-    )
-    if (!searchTerm || UUID_PATTERN.test(searchTerm)) return groupOnlyRows
-    const q = searchTerm.toLowerCase()
-    return groupOnlyRows.filter(
-      (r) =>
-        r.group_name?.toLowerCase().includes(q) ||
-        r.provider_reference?.toLowerCase().includes(q) ||
-        r.order_id?.toLowerCase().includes(q) ||
-        r.id?.toLowerCase().includes(q)
-    )
-  }, [rows, searchTerm])
-
-  const handleSearchChange = useCallback((value: string) => {
-    const trimmed = value.trim()
-    setSearchTerm(trimmed)
-    if (!trimmed) {
-      setMemberError(null)
-      setMemberId("")
-      setPage(1)
-      return
-    }
-    if (UUID_PATTERN.test(trimmed)) {
-      setMemberError(null)
-      setMemberId(trimmed)
-      setPage(1)
-    } else {
-      setMemberError(null)
-      setMemberId("")
-    }
-  }, [])
-
-  const openDetails = useCallback(async (payment: PaymentRecord) => {
-    const request = detailRequest.current + 1
-    detailRequest.current = request
-    setDetail(payment)
-    setDetailOpen(true)
-    setDetailLoading(true)
-    setDetailError(null)
-    try {
-      const fresh = await getPaymentById(payment.id)
-      if (detailRequest.current === request) setDetail(fresh)
-    } catch (error) {
-      if (detailRequest.current === request) {
-        setDetailError(getErrorMessage(error, "Could not load payment details."))
-      }
-    } finally {
-      if (detailRequest.current === request) setDetailLoading(false)
-    }
-  }, [])
-
-  const handleDetailOpenChange = (open: boolean) => {
-    if (!open) detailRequest.current += 1
-    setDetailOpen(open)
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    setPage(1)
+    setAppliedSearch(search.trim())
   }
 
-  const columns: Column<PaymentRecord>[] = [
-    {
-      id: "group_name",
-      header: "Group Name",
-      cell: (payment) => {
-        const txnId = payment.provider_reference || shortId(payment.id)
-        return (
-          <div className="leading-tight">
-            <p className="font-medium">{payment.group_name || "—"}</p>
-            <p className="text-xs text-muted-foreground font-mono" title={payment.provider_reference || payment.id}>
-              Txn: {txnId}
-            </p>
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <form onSubmit={handleSearchSubmit} className="flex max-w-md flex-1 items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+            <Input
+              type="search"
+              placeholder="Search by group name, receipt no, or txn ID…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9"
+            />
           </div>
-        )
-      },
-    },
-    {
-      id: "members",
-      header: "Total Members",
-      cell: (payment) => (
-        <span className="font-medium tabular-nums">
-          {payment.total_members != null ? payment.total_members : "—"}
-        </span>
-      ),
-    },
-    {
-      id: "total_amount",
-      header: "Total Amount",
-      cell: (payment) => (
-        <span className="font-medium">
-          {payment.total_amount != null ? formatAmount(payment.total_amount) : "—"}
-        </span>
-      ),
-    },
-    {
-      id: "amount",
-      header: "Amount",
-      cell: (payment) => <span className="font-medium">{formatAmount(payment.amount)}</span>,
-    },
-    {
-      id: "status",
-      header: "Status",
-      cell: (payment) => <StatusBadge status={payment.status} />,
-    },
-    {
-      id: "paid",
-      header: "Paid on",
-      cell: (payment) => (payment.paid_at ? formatDateTime(payment.paid_at) : "—"),
-    },
-    {
-      id: "actions",
-      header: "",
-      headClassName: "text-right",
-      className: "text-right",
-      cell: (payment) => (
-        <div className="flex justify-end">
-          <Button variant="ghost" size="icon-xs" onClick={() => openDetails(payment)} aria-label="View payment details">
-            <Eye />
+          <Button type="submit" variant="secondary" size="sm">
+            Search
+          </Button>
+          {(search || appliedSearch) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearch("")
+                setAppliedSearch("")
+                setPage(1)
+              }}
+            >
+              Clear
+            </Button>
+          )}
+        </form>
+
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadCSV(
+                `JSSG_Annual_Fee_Receipts_${new Date().toISOString().slice(0, 10)}.csv`,
+                ["Receipt No", "Group Name", "FY", "Members", "Rate", "Amount", "Paid By", "Mode", "Transaction ID", "Paid At"],
+                items.map((r) => [
+                  r.receipt_no ?? "",
+                  r.group_name ?? "",
+                  r.financial_year,
+                  r.member_count ?? "",
+                  r.rate_per_member ?? "",
+                  r.amount,
+                  r.paid_by_name ?? "",
+                  r.payment_method ?? "",
+                  r.transaction_id ?? r.order_id,
+                  r.paid_at ?? r.created_at,
+                ])
+              )
+            }
+            disabled={items.length === 0}
+          >
+            <FileSpreadsheet className="size-4" />
+            Export CSV
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => receiptsData.reload()}
+            disabled={receiptsData.loading}
+          >
+            <RefreshCw className={receiptsData.loading ? "animate-spin" : ""} />
+            Refresh
           </Button>
         </div>
-      ),
-    },
-  ]
+      </div>
 
-  return (
-    <>
-      {memberError && <p className="mb-2 text-xs text-amber-600 dark:text-amber-400">{memberError}</p>}
-      {payments.error && (
-        <div className="mb-3 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+      {receiptsData.error && (
+        <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <p className="flex-1">{getErrorMessage(payments.error, "Could not load payments.")}</p>
-          <Button variant="ghost" size="sm" onClick={payments.reload}>
+          <p className="flex-1">{getErrorMessage(receiptsData.error, "Could not load annual fee receipts.")}</p>
+          <Button variant="ghost" size="sm" onClick={receiptsData.reload}>
             Retry
           </Button>
         </div>
       )}
-      <DataTable
-        columns={columns}
-        data={displayedRows}
-        loading={payments.loading}
-        rowKey={(payment) => payment.id}
-        onSearchChange={handleSearchChange}
-        searchPlaceholder="Filter by member ID or group name…"
-        toolbar={
-          <Button variant="outline" size="sm" onClick={payments.reload} disabled={payments.loading}>
-            <RefreshCw className={payments.loading ? "animate-spin" : ""} />
-            Refresh
-          </Button>
-        }
-        emptyTitle="No payments found"
-        emptyDescription={
-          memberFiltered
-            ? "No payments were returned for this member ID."
-            : "Payments will appear here once transactions are created."
-        }
-        pageSize={TRANSACTIONS_PAGE_SIZE}
-        currentPage={page}
-        total={payments.data?.pagination?.total ?? rows.length}
-        hasNextPage={hasNextPage}
-        showRecordCount={!memberFiltered}
-        onPageChange={setPage}
-      />
-      {memberFiltered && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Exact totals are unavailable while filtering by member ID because the API omits pagination metadata for this query.
-        </p>
-      )}
-      <PaymentDetailsDialog
-        open={detailOpen}
-        onOpenChange={handleDetailOpenChange}
-        payment={detail}
-        loading={detailLoading}
-        error={detailError}
-      />
-    </>
-  )
-}
 
-function PaymentDetailsDialog({
-  open,
-  onOpenChange,
-  payment,
-  loading,
-  error,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  payment: PaymentRecord | null
-  loading: boolean
-  error: string | null
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Payment details</DialogTitle>
-          <DialogDescription>{payment ? `Order ${payment.order_id}` : "Payment record"}</DialogDescription>
-        </DialogHeader>
-
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        {!payment && !loading && <p className="text-sm text-muted-foreground">No payment selected.</p>}
-
-        {payment && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <DetailItem label="Group Name" value={payment.group_name || "—"} />
-              <DetailItem label="Total Members" value={payment.total_members != null ? payment.total_members : "—"} />
-              <DetailItem label="Total Amount" value={payment.total_amount != null ? formatAmount(payment.total_amount) : "—"} />
-              <DetailItem label="Amount" value={formatAmount(payment.amount)} />
-              <DetailItem label="Status" value={<StatusBadge status={payment.status} />} />
-              <DetailItem label="Provider" value={payment.provider || "—"} />
-              <DetailItem label="Provider reference" value={payment.provider_reference} mono />
-            </div>
-
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold">References and timeline</h3>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <DetailItem label="Payment ID" value={payment.id} mono />
-                <DetailItem label="Order ID" value={payment.order_id} mono />
-                <DetailItem label="Member ID" value={payment.member_id} mono />
-                <DetailItem label="Fee ID" value={payment.fee_id} mono />
-                <DetailItem label="Created" value={formatDateTime(payment.created_at)} />
-                <DetailItem label="Paid at" value={payment.paid_at ? formatDateTime(payment.paid_at) : "—"} />
-                <DetailItem label="Expires at" value={payment.expires_at ? formatDateTime(payment.expires_at) : "—"} />
-                <DetailItem label="Updated" value={formatDateTime(payment.updated_at)} />
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">Transaction history</h3>
-                {loading && <span className="text-xs text-muted-foreground">Refreshing…</span>}
-              </div>
-              {payment.transactions.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No transactions recorded for this payment.</p>
-              ) : (
-                <div className="space-y-2">
-                  {payment.transactions.map((transaction) => {
-                    const amount = formatAmount(transaction.amount)
-                    return (
-                      <div
-                        key={transaction.id}
-                        className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3 text-sm"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <p className="font-medium">{transaction.transaction_type.replaceAll("_", " ")}</p>
-                          <p className="break-all text-xs text-muted-foreground">
-                            {transaction.provider_transaction_id ?? transaction.id}
-                          </p>
-                          <p className="text-xs text-muted-foreground">{formatDateTime(transaction.created_at)}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {amount !== "—" && <span className="font-medium">{amount}</span>}
-                          <StatusBadge status={transaction.status} />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
+      <Card className="overflow-hidden">
+        <CardHeader className="bg-muted/30 p-3.5 pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-sm font-semibold">Annual Group Fee Transactions &amp; Receipts</CardTitle>
+              <CardDescription className="text-xs">
+                All groups&apos; annual federation fee receipts ({pagination?.total ?? items.length} total)
+              </CardDescription>
             </div>
           </div>
+        </CardHeader>
+
+        {receiptsData.loading && items.length === 0 ? (
+          <div className="p-8 text-center text-sm text-muted-foreground flex items-center justify-center gap-2">
+            <RefreshCw className="size-4 animate-spin" />
+            Loading annual fee receipts…
+          </div>
+        ) : items.length === 0 ? (
+          <div className="p-12 text-center text-sm text-muted-foreground space-y-1">
+            <ReceiptText className="size-8 mx-auto text-muted-foreground/50 mb-2" />
+            <p className="font-semibold text-foreground">No annual fee receipts found</p>
+            <p className="text-xs">Completed annual fee payments across all groups will appear here.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader className="bg-muted/40">
+                <TableRow className="text-xs">
+                  <TableHead className="font-bold">Receipt No</TableHead>
+                  <TableHead className="font-bold">Group Name</TableHead>
+                  <TableHead className="font-bold">FY</TableHead>
+                  <TableHead className="text-center font-bold">Breakdown</TableHead>
+                  <TableHead className="text-right font-bold">Amount</TableHead>
+                  <TableHead className="font-bold">Paid By &amp; Mode</TableHead>
+                  <TableHead className="font-bold">Date</TableHead>
+                  <TableHead className="text-right font-bold">Receipt</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => {
+                  const downloadHref = item.receipt_url || getReceiptDownloadUrl(item.id)
+                  return (
+                    <TableRow key={item.id} className="text-xs hover:bg-muted/40 transition-colors">
+                      <TableCell className="font-mono font-semibold text-primary">
+                        {item.receipt_no || item.order_id}
+                      </TableCell>
+                      <TableCell className="font-medium text-foreground">
+                        {item.group_name || "Social Group"}
+                      </TableCell>
+                      <TableCell className="font-mono text-muted-foreground">
+                        {item.financial_year}
+                      </TableCell>
+                      <TableCell className="text-center font-mono text-muted-foreground">
+                        {item.member_count && item.rate_per_member
+                          ? `${item.member_count} × ₹${item.rate_per_member}`
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                        {formatCurrency(Number(item.amount || 0))}
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium text-foreground">{item.paid_by_name || "Group Admin"}</div>
+                        <div className="text-[11px] uppercase text-muted-foreground">{item.payment_method || "ONLINE"}</div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                        {item.paid_at
+                          ? new Date(item.paid_at).toLocaleDateString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="h-7 gap-1 text-xs"
+                          onClick={() => window.open(downloadHref, "_blank", "noopener,noreferrer")}
+                        >
+                          <Download className="size-3.5" />
+                          PDF
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
         )}
+      </Card>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function DetailItem({ label, value, mono = false }: { label: string; value: ReactNode; mono?: boolean }) {
-  return (
-    <div className="min-w-0 space-y-1">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <div className={`break-all font-medium ${mono ? "font-mono text-xs" : "text-sm"}`}>{value || "—"}</div>
+      {pagination && pagination.total_pages > 1 && (
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>
+            Page {pagination.page} of {pagination.total_pages}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={page >= pagination.total_pages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

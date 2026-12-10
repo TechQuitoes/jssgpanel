@@ -11,6 +11,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react"
+import { useAuth } from "@/lib/auth"
 import { getErrorMessage } from "@/lib/apiClient"
 import { memoryCache } from "@/lib/cache"
 import { initials } from "@/lib/format"
@@ -42,6 +43,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   addGroupAdmin,
   addGroupMember,
+  getAllGroups,
   getGroupAdmins,
   getGroupMembers,
   removeGroupAdmin,
@@ -49,12 +51,14 @@ import {
   type GroupMemberListResult,
 } from "@/services/api/groups"
 import { getMember, getMembers } from "@/services/api/members"
-import type { GroupAdmin, GroupMember, GroupRecord, MemberRecord } from "@/types"
+import { isGroupAdminRole } from "@/services/api/session"
+import type { GroupAdmin, GroupMember, GroupRecord, MemberDetail, MemberRecord } from "@/types"
 
 export type GroupMembersTab = "members" | "add"
 
 interface GroupMembersDialogProps {
   group: GroupRecord | null
+  allGroups?: GroupRecord[]
   initialTab?: GroupMembersTab
   onOpenChange: (open: boolean) => void
   /** Called after any add/remove/role change so the page can reload its group list. */
@@ -62,7 +66,7 @@ interface GroupMembersDialogProps {
 }
 
 type ConfirmAction =
-  | { kind: "make_admin"; member: GroupMember }
+  | { kind: "make_admin"; member: GroupMember; resolvedUserId?: string }
   | { kind: "revoke_admin"; admin: GroupAdmin; isInGroup: boolean }
   | {
       kind: "remove_member"
@@ -160,19 +164,65 @@ function memberRole(member: GroupMember | MemberRecord, admins: GroupAdmin[]): s
   if (directRole === "SUPER_ADMIN") return "SUPER_ADMIN"
   const userRole = "user" in member ? member.user?.role?.name : null
   if (userRole === "SUPER_ADMIN") return "SUPER_ADMIN"
-  if (directRole === "GROUP_ADMIN" || userRole === "GROUP_ADMIN") return "GROUP_ADMIN"
   if (findMatchingAdmin(member, admins)) return "GROUP_ADMIN"
+  if (directRole === "GROUP_ADMIN" || userRole === "GROUP_ADMIN") return "GROUP_ADMIN"
   return directRole || userRole || null
+}
+
+/**
+ * Checks whether a member is already a Group Admin of any OTHER group.
+ * Returns the conflicting group's name if found, or null otherwise.
+ */
+function findOtherAdminGroupName(
+  member: GroupMember | MemberRecord,
+  currentGroupId: string,
+  groups: GroupRecord[],
+  detail?: MemberDetail | null
+): string | null {
+  const userId = detail?.user_id ?? member.user_id ?? null
+
+  for (const g of groups) {
+    if (!g.id || g.id === currentGroupId) continue
+    const admins = g.admins ?? []
+    if (admins.length === 0) continue
+    if (userId && admins.some((a) => a.id === userId)) return g.name
+    if (admins.some((a) => a.id === member.id)) return g.name
+    if (detail) {
+      const matched = findMatchingAdmin(detail as MemberRecord, admins)
+      if (matched) return g.name
+    }
+    const matched = findMatchingAdmin(member, admins)
+    if (matched) return g.name
+  }
+
+  const user = detail?.user ?? ("user" in member ? member.user : null)
+  const userRoleName = user?.role?.name?.trim().toUpperCase()
+  if (userRoleName === "GROUP_ADMIN") {
+    if (user?.group_id && user.group_id !== currentGroupId) {
+      return groups.find((g) => g.id === user.group_id)?.name ?? user.group_name ?? "another group"
+    }
+    if (user?.group_name) {
+      const currentGroup = groups.find((g) => g.id === currentGroupId)
+      if (!currentGroup || user.group_name.trim().toLowerCase() !== currentGroup.name.trim().toLowerCase()) {
+        return user.group_name
+      }
+    }
+  }
+
+  return null
 }
 
 export function GroupMembersDialog({
   group,
+  allGroups,
   initialTab = "members",
   onOpenChange,
   onChanged,
 }: GroupMembersDialogProps) {
+  const { user: currentUser } = useAuth()
   const { h } = useLanguage()
   const groupId = group?.id ?? ""
+  const currentIsGroupAdmin = isGroupAdminRole(currentUser)
 
   const [activeTab, setActiveTab] = useState<GroupMembersTab>(initialTab)
   const [version, setVersion] = useState(0)
@@ -229,6 +279,20 @@ export function GroupMembersDialog({
     [groupId, version],
     { key: `group-admins:${groupId}:${version}` }
   )
+
+  const fetchedGroups = useData(
+    useCallback(
+      () => (groupId ? getAllGroups().catch(() => [] as GroupRecord[]) : Promise.resolve([] as GroupRecord[])),
+      [groupId]
+    ),
+    [groupId, version],
+    { key: `groups:all-dialog:${groupId}:${version}` }
+  )
+
+  const allGroupList = useMemo(() => {
+    const list = fetchedGroups.data && fetchedGroups.data.length > 0 ? fetchedGroups.data : (allGroups ?? [])
+    return list
+  }, [fetchedGroups.data, allGroups])
 
   const members = useData(
     useCallback(
@@ -359,11 +423,38 @@ export function GroupMembersDialog({
     onChanged()
   }
 
+  const isSuperAdminMember = useCallback(
+    (member: GroupMember) => memberRole(member, effectiveAdmins) === "SUPER_ADMIN",
+    [effectiveAdmins]
+  )
+
+  const isMemberProtected = useCallback(
+    (member: GroupMember) => {
+      const matchedAdmin = findMatchingAdmin(member, effectiveAdmins)
+      if (matchedAdmin !== null && effectiveAdmins.length <= 1) return true
+      if (currentIsGroupAdmin && isSuperAdminMember(member)) return true
+      return false
+    },
+    [effectiveAdmins, currentIsGroupAdmin, isSuperAdminMember]
+  )
+
+  const isAdminRowSuperAdmin = useCallback(
+    (admin: GroupAdmin) =>
+      groupMembers.some(
+        (m) => isSuperAdminMember(m) && findMatchingAdmin(m, [admin]) !== null
+      ),
+    [groupMembers, isSuperAdminMember]
+  )
+
   /**
    * Resolves the admin ID for a member (fetching member detail if `user_id` is omitted),
    * removes the Group Admin role FIRST if present, and then removes the member from the group.
    */
   const removeMemberSafely = async (targetGroupId: string, member: GroupMember) => {
+    if (currentIsGroupAdmin && isSuperAdminMember(member)) {
+      throw new Error("Group Admins do not have access to modify or remove a Super Admin.")
+    }
+
     let adminMatch = findMatchingAdmin(member, effectiveAdmins)
     if (!adminMatch && effectiveAdmins.length > 0 && !member.user_id) {
       try {
@@ -374,6 +465,10 @@ export function GroupMembersDialog({
       } catch {
         // Proceed with best-known match if member detail lookup fails.
       }
+    }
+
+    if (adminMatch && effectiveAdmins.length <= 1) {
+      throw new Error("Cannot remove the only group admin of this group.")
     }
 
     if (adminMatch) {
@@ -392,16 +487,88 @@ export function GroupMembersDialog({
     await removeGroupMember(targetGroupId, member.id)
   }
 
-  const executeMakeAdmin = async (member: GroupMember) => {
+  const validateMakeAdmin = (
+    member: GroupMember,
+    detail?: MemberDetail | null
+  ): { ok: true; userId: string } | { ok: false; message: string } => {
+    if (!group) return { ok: false, message: "Group not found." }
+    const detailRole = detail?.user?.role?.name?.trim().toUpperCase()
+    if (isSuperAdminMember(member) || detailRole === "SUPER_ADMIN") {
+      return {
+        ok: false,
+        message: currentIsGroupAdmin
+          ? "Group Admins do not have access to change a Super Admin's role."
+          : "A Super Admin's role cannot be changed from group management.",
+      }
+    }
+    const otherGroupName = findOtherAdminGroupName(member, group.id, allGroupList, detail)
+    if (otherGroupName) {
+      return {
+        ok: false,
+        message: `${member.full_name} is already a group admin of ${otherGroupName}.`,
+      }
+    }
+    const userId = detail?.user_id ?? member.user_id
+    if (!userId) {
+      return {
+        ok: false,
+        message: `${member.full_name} has no linked login account to make a group admin.`,
+      }
+    }
+    return { ok: true, userId }
+  }
+
+  const handleRequestMakeAdmin = async (member: GroupMember) => {
+    if (!group) return
+    if (isSuperAdminMember(member)) {
+      toast.error(
+        currentIsGroupAdmin
+          ? "Group Admins do not have access to change a Super Admin's role."
+          : "A Super Admin's role cannot be changed from group management."
+      )
+      return
+    }
+    const syncOtherGroup = findOtherAdminGroupName(member, group.id, allGroupList)
+    if (syncOtherGroup) {
+      toast.error(`${member.full_name} is already a group admin of ${syncOtherGroup}.`)
+      return
+    }
+
+    setRowBusyId(member.id)
+    try {
+      const detail = await getMember(member.id)
+      const check = validateMakeAdmin(member, detail)
+      if (!check.ok) {
+        toast.error(check.message)
+        return
+      }
+      setConfirmAction({ kind: "make_admin", member, resolvedUserId: check.userId })
+    } catch (error) {
+      if (member.user_id) {
+        setConfirmAction({ kind: "make_admin", member, resolvedUserId: member.user_id })
+      } else {
+        toast.error(getErrorMessage(error, "Could not verify member details."))
+      }
+    } finally {
+      setRowBusyId(null)
+    }
+  }
+
+  const executeMakeAdmin = async (member: GroupMember, preResolvedUserId?: string) => {
     if (!group) return
     setConfirmBusy(true)
     setRowBusyId(member.id)
     try {
-      const userId = member.user_id ?? (await getMember(member.id)).user_id
-      if (!userId) {
-        toast.error(`${member.full_name} has no linked login account to make a group admin.`)
+      const detail = preResolvedUserId ? null : await getMember(member.id)
+      const check = preResolvedUserId
+        ? validateMakeAdmin({ ...member, user_id: preResolvedUserId })
+        : validateMakeAdmin(member, detail)
+      if (!check.ok) {
+        toast.error(check.message)
+        setConfirmAction(null)
         return
       }
+      const userId = check.userId
       await addGroupAdmin(group.id, userId)
       toast.success(`${member.full_name} is now a group admin`)
       const newAdmin: GroupAdmin = {
@@ -430,6 +597,16 @@ export function GroupMembersDialog({
 
   const executeRevokeAdmin = async (admin: GroupAdmin) => {
     if (!group) return
+    if (currentIsGroupAdmin && isAdminRowSuperAdmin(admin)) {
+      toast.error("Group Admins do not have access to change a Super Admin's role.")
+      setConfirmAction(null)
+      return
+    }
+    if (effectiveAdmins.length <= 1) {
+      toast.error("Cannot remove the only group admin of this group.")
+      setConfirmAction(null)
+      return
+    }
     setConfirmBusy(true)
     setRowBusyId(admin.id)
     try {
@@ -456,6 +633,17 @@ export function GroupMembersDialog({
 
   const executeRemoveSingleMember = async (member: GroupMember) => {
     if (!group) return
+    if (currentIsGroupAdmin && isSuperAdminMember(member)) {
+      toast.error("Group Admins do not have access to modify or remove a Super Admin.")
+      setConfirmAction(null)
+      return
+    }
+    const matchedAdmin = findMatchingAdmin(member, effectiveAdmins)
+    if (matchedAdmin && effectiveAdmins.length <= 1) {
+      toast.error("Cannot remove the only group admin of this group.")
+      setConfirmAction(null)
+      return
+    }
     setConfirmBusy(true)
     setRowBusyId(member.id)
     try {
@@ -478,6 +666,21 @@ export function GroupMembersDialog({
 
   const executeRemoveBulk = async (targets: GroupMember[]) => {
     if (!group || targets.length === 0) return
+    if (currentIsGroupAdmin && targets.some(isSuperAdminMember)) {
+      toast.error("Group Admins do not have access to modify or remove a Super Admin.")
+      setConfirmAction(null)
+      return
+    }
+    const adminTargetIds = new Set(
+      targets
+        .map((m) => findMatchingAdmin(m, effectiveAdmins)?.id)
+        .filter((id): id is string => Boolean(id))
+    )
+    if (effectiveAdmins.length > 0 && adminTargetIds.size >= effectiveAdmins.length) {
+      toast.error("Cannot remove all group admins. At least one group admin must remain in the group.")
+      setConfirmAction(null)
+      return
+    }
     setConfirmBusy(true)
     try {
       const results = await Promise.allSettled(
@@ -551,9 +754,14 @@ export function GroupMembersDialog({
     return groupMembers.filter((m) => matchesSearch(m, memberNeedle))
   }, [groupMembers, memberNeedle])
 
+  const selectableFilteredMembers = useMemo(
+    () => filteredGroupMembers.filter((m) => !isMemberProtected(m)),
+    [filteredGroupMembers, isMemberProtected]
+  )
+
   const allMembersSelected =
-    filteredGroupMembers.length > 0 &&
-    filteredGroupMembers.every((m) => selectedToRemove.has(m.id))
+    selectableFilteredMembers.length > 0 &&
+    selectableFilteredMembers.every((m) => selectedToRemove.has(m.id))
 
   const toggleRemoveSelect = (id: string) => {
     setSelectedToRemove((prev) => {
@@ -567,7 +775,7 @@ export function GroupMembersDialog({
   const toggleAllRemoveSelect = () => {
     setSelectedToRemove((prev) => {
       const next = new Set(prev)
-      for (const m of filteredGroupMembers) {
+      for (const m of selectableFilteredMembers) {
         if (allMembersSelected) next.delete(m.id)
         else next.add(m.id)
       }
@@ -618,18 +826,37 @@ export function GroupMembersDialog({
     groupMembers.some((m) => findMatchingAdmin(m, [admin]) !== null)
 
   const handleRequestRemoveMember = (member: GroupMember) => {
+    if (currentIsGroupAdmin && isSuperAdminMember(member)) {
+      toast.error("Group Admins do not have access to modify or remove a Super Admin.")
+      return
+    }
     const matchedAdmin = findMatchingAdmin(member, effectiveAdmins)
-    const isGroupAdmin =
-      matchedAdmin !== null || memberRole(member, effectiveAdmins) === "GROUP_ADMIN"
+    const isGroupAdmin = matchedAdmin !== null
+    if (isGroupAdmin && effectiveAdmins.length <= 1) {
+      toast.error("Cannot remove the only group admin of this group.")
+      return
+    }
     setConfirmAction({ kind: "remove_member", member, matchedAdmin, isGroupAdmin })
   }
 
   const handleRequestBulkRemove = () => {
     const targets = groupMembers.filter((m) => selectedToRemove.has(m.id))
     if (targets.length === 0) return
-    const adminNames = targets
-      .filter((m) => findMatchingAdmin(m, effectiveAdmins) !== null || memberRole(m, effectiveAdmins) === "GROUP_ADMIN")
-      .map((m) => m.full_name)
+    if (currentIsGroupAdmin && targets.some(isSuperAdminMember)) {
+      toast.error("Group Admins do not have access to modify or remove a Super Admin.")
+      return
+    }
+    const adminTargets = targets.filter((m) => findMatchingAdmin(m, effectiveAdmins) !== null)
+    const adminTargetIds = new Set(
+      adminTargets
+        .map((m) => findMatchingAdmin(m, effectiveAdmins)?.id)
+        .filter((id): id is string => Boolean(id))
+    )
+    if (effectiveAdmins.length > 0 && adminTargetIds.size >= effectiveAdmins.length) {
+      toast.error("Cannot remove all group admins. At least one group admin must remain in the group.")
+      return
+    }
+    const adminNames = adminTargets.map((m) => m.full_name)
     setConfirmAction({ kind: "remove_members_bulk", members: targets, adminNames })
   }
 
@@ -685,6 +912,7 @@ export function GroupMembersDialog({
                       </h4>
                       <span className="text-xs text-muted-foreground">
                         {effectiveAdmins.length} admin{effectiveAdmins.length === 1 ? "" : "s"}
+                        {effectiveAdmins.length === 1 ? " · Minimum 1 required" : ""}
                       </span>
                     </div>
 
@@ -696,6 +924,10 @@ export function GroupMembersDialog({
                       <ul className="divide-y rounded-xl border">
                         {effectiveAdmins.map((admin) => {
                           const inMembers = isAdminInGroup(admin)
+                          const isOnlyAdmin = effectiveAdmins.length <= 1
+                          const adminLockedForRole = currentIsGroupAdmin && isAdminRowSuperAdmin(admin)
+                          const removeAdminDisabled =
+                            rowBusyId === admin.id || isOnlyAdmin || adminLockedForRole
                           return (
                             <li
                               key={admin.id}
@@ -728,7 +960,14 @@ export function GroupMembersDialog({
                                 variant="outline"
                                 size="xs"
                                 className="shrink-0 text-amber-700 hover:bg-amber-50 hover:text-amber-800"
-                                disabled={rowBusyId === admin.id}
+                                disabled={removeAdminDisabled}
+                                title={
+                                  isOnlyAdmin
+                                    ? "Cannot remove the only group admin of this group"
+                                    : adminLockedForRole
+                                      ? "Group Admins do not have access to change a Super Admin's role"
+                                      : "Remove Group Admin role"
+                                }
                                 onClick={() =>
                                   setConfirmAction({
                                     kind: "revoke_admin",
@@ -814,9 +1053,10 @@ export function GroupMembersDialog({
                                     ? "indeterminate"
                                     : false
                               }
+                              disabled={selectableFilteredMembers.length === 0}
                               onCheckedChange={toggleAllRemoveSelect}
                             />
-                            Select all ({filteredGroupMembers.length})
+                            Select all ({selectableFilteredMembers.length})
                           </label>
                           {selectedToRemove.size > 0 && (
                             <div className="flex items-center gap-2">
@@ -843,8 +1083,10 @@ export function GroupMembersDialog({
                           {filteredGroupMembers.map((member) => {
                             const role = memberRole(member, effectiveAdmins)
                             const matchedAdmin = findMatchingAdmin(member, effectiveAdmins)
-                            const isGroupAdmin = role === "GROUP_ADMIN" || matchedAdmin !== null
+                            const isGroupAdmin = matchedAdmin !== null
                             const isSuperAdmin = role === "SUPER_ADMIN"
+                            const isOnlyAdmin = isGroupAdmin && effectiveAdmins.length <= 1
+                            const removeProtected = isOnlyAdmin || (currentIsGroupAdmin && isSuperAdmin)
                             const busy = rowBusyId === member.id
 
                             return (
@@ -854,6 +1096,7 @@ export function GroupMembersDialog({
                               >
                                 <Checkbox
                                   checked={selectedToRemove.has(member.id)}
+                                  disabled={removeProtected}
                                   onCheckedChange={() => toggleRemoveSelect(member.id)}
                                   aria-label={`Select ${member.full_name}`}
                                 />
@@ -892,12 +1135,12 @@ export function GroupMembersDialog({
                                   </p>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1">
-                                  {isGroupAdmin && matchedAdmin ? (
+                                  {isSuperAdmin ? null : isGroupAdmin && matchedAdmin ? (
                                     <Button
                                       variant="ghost"
                                       size="xs"
                                       className="text-amber-700 hover:bg-amber-50 hover:text-amber-800"
-                                      disabled={busy}
+                                      disabled={busy || isOnlyAdmin}
                                       onClick={() =>
                                         setConfirmAction({
                                           kind: "revoke_admin",
@@ -905,36 +1148,44 @@ export function GroupMembersDialog({
                                           isInGroup: true,
                                         })
                                       }
-                                      title="Remove Group Admin role"
+                                      title={
+                                        isOnlyAdmin
+                                          ? "Cannot remove the only group admin of this group"
+                                          : "Remove Group Admin role"
+                                      }
                                     >
                                       <ShieldOff />
                                       <span className="hidden sm:inline">Remove Admin</span>
                                     </Button>
-                                  ) : !isGroupAdmin ? (
+                                  ) : (
                                     <Button
                                       variant="ghost"
                                       size="xs"
                                       disabled={busy}
-                                      onClick={() =>
-                                        setConfirmAction({ kind: "make_admin", member })
-                                      }
+                                      onClick={() => handleRequestMakeAdmin(member)}
                                       title="Make Group Admin"
                                     >
                                       <ShieldPlus />
                                       <span className="hidden sm:inline">Make Admin</span>
                                     </Button>
-                                  ) : null}
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                    disabled={busy}
-                                    onClick={() => handleRequestRemoveMember(member)}
-                                    aria-label={`Remove ${member.full_name}`}
-                                    title="Remove from group"
-                                  >
-                                    {busy ? <Loader2 className="animate-spin" /> : <Trash2 />}
-                                  </Button>
+                                  )}
+                                  {!(currentIsGroupAdmin && isSuperAdmin) && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                      disabled={busy || isOnlyAdmin}
+                                      onClick={() => handleRequestRemoveMember(member)}
+                                      aria-label={`Remove ${member.full_name}`}
+                                      title={
+                                        isOnlyAdmin
+                                          ? "Cannot remove the only group admin of this group"
+                                          : "Remove from group"
+                                      }
+                                    >
+                                      {busy ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                                    </Button>
+                                  )}
                                 </div>
                               </li>
                             )
@@ -1095,7 +1346,9 @@ export function GroupMembersDialog({
                 <AlertDialogCancel disabled={confirmBusy}>Cancel</AlertDialogCancel>
                 <Button
                   disabled={confirmBusy}
-                  onClick={() => executeMakeAdmin(confirmAction.member)}
+                  onClick={() =>
+                    executeMakeAdmin(confirmAction.member, confirmAction.resolvedUserId)
+                  }
                 >
                   {confirmBusy && <Loader2 className="animate-spin" />}
                   Make Admin

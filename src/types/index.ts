@@ -1189,6 +1189,8 @@ export interface GroupPaymentTransaction {
   razorpay_payment_id: string | null
   razorpay_payment_link_id: string | null
   provider_transaction_id: string | null
+  receipt_no?: string | null
+  receipt_url?: string | null
   paid_at: string | null
   created_at: string
 }
@@ -1329,6 +1331,7 @@ export interface ContributionRecord {
   order_id: string
   transaction_id: string | null
   receipt_no?: string | null
+  receipt_url?: string | null
   amount: number
   currency: string
   status: string
@@ -1355,6 +1358,58 @@ export interface ContributionListParams {
 
 export interface ContributionListResult {
   items: ContributionRecord[]
+  pagination: ApiPagination | null
+}
+
+export interface AnnualFeeHistoryItem {
+  id: string
+  order_id: string
+  transaction_id: string | null
+  receipt_no: string | null
+  receipt_url: string | null
+  group_id: string | null
+  group_name: string | null
+  financial_year: string
+  member_count: number | null
+  rate_per_member: number | null
+  amount: string | number
+  currency: string
+  status: string
+  paid_by_user_id: string | null
+  paid_by_name: string | null
+  payment_method: string | null
+  paid_at: string | null
+  created_at: string
+}
+
+export interface AnnualFeeListResult {
+  items: AnnualFeeHistoryItem[]
+  pagination: ApiPagination | null
+}
+
+export interface AdvertisementHistoryItem {
+  id: string
+  advertisement_id: string | null
+  title: string | null
+  advertiser_type: string | null
+  advertiser_name: string | null
+  advertiser_phone: string | null
+  group_id: string | null
+  group_name: string | null
+  order_id: string
+  transaction_id: string | null
+  receipt_no: string | null
+  receipt_url: string | null
+  amount: string | number
+  currency: string
+  status: string
+  payment_method: string | null
+  paid_at: string | null
+  created_at: string
+}
+
+export interface AdvertisementPaymentListResult {
+  items: AdvertisementHistoryItem[]
   pagination: ApiPagination | null
 }
 

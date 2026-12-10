@@ -18,14 +18,14 @@ import {
 } from "lucide-react"
 import type { ContributionRecord } from "@/types"
 import { listContributions } from "@/services/api/contributions"
-import { listGroups } from "@/services/api/groups"
+import { getReceiptDownloadUrl } from "@/services/api/payments"
+import { getAllGroups } from "@/services/api/groups"
 import { ContributionReceiptModal } from "@/components/contributions/ContributionReceiptModal"
 import { AddContributionModal } from "@/components/contributions/AddContributionModal"
 
 export default function ContributionsPage() {
   const [contributions, setContributions] = useState<ContributionRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedGroup, setSelectedGroup] = useState("all")
   const [selectedMethod, setSelectedMethod] = useState("all")
@@ -38,13 +38,13 @@ export default function ContributionsPage() {
 
   const printTableRef = useRef<HTMLDivElement>(null)
 
-  // Fetch groups
+  // Fetch all groups across all pages
   useEffect(() => {
     let mounted = true
-    listGroups({ pageSize: 100 })
-      .then((res) => {
-        if (mounted && res?.groups) {
-          setGroups(res.groups.map((g) => ({ id: g.id, name: g.name })))
+    getAllGroups()
+      .then((allGroups) => {
+        if (mounted && Array.isArray(allGroups)) {
+          setGroups(allGroups.map((g) => ({ id: g.id, name: g.name })))
         }
       })
       .catch(() => {})
@@ -54,9 +54,8 @@ export default function ContributionsPage() {
   }, [])
 
   // Fetch contributions
-  const fetchRecords = async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true)
-    else setLoading(true)
+  const fetchRecords = async () => {
+    setLoading(true)
     try {
       const res = await listContributions({ fetchAll: true })
       setContributions(res.items || [])
@@ -64,7 +63,6 @@ export default function ContributionsPage() {
       console.error("Failed to load contributions", e)
     } finally {
       setLoading(false)
-      setRefreshing(false)
     }
   }
 
@@ -132,51 +130,6 @@ export default function ContributionsPage() {
     }, 2000)
   }
 
-  // Export to Excel (CSV)
-  const handleExportCSV = () => {
-    const headers = [
-      "Receipt No",
-      "Member / Contributor Name",
-      "Phone",
-      "Group Name",
-      "Amount (INR)",
-      "Payment Method",
-      "Transaction ID",
-      "Purpose",
-      "Date",
-      "Status",
-    ]
-
-    const rows = filteredContributions.map((c) => [
-      `"${c.receipt_no || c.id}"`,
-      `"${c.member_name || c.donor_name || 'N/A'}"`,
-      `"${c.donor_phone || ''}"`,
-      `"${c.group_name || 'General'}"`,
-      c.amount,
-      `"${c.payment_method || 'ONLINE'}"`,
-      `"${c.transaction_id || ''}"`,
-      `"${c.purpose || ''}"`,
-      `"${c.paid_at ? new Date(c.paid_at).toLocaleDateString('en-IN') : ''}"`,
-      `"${c.status}"`,
-    ])
-
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n")
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.setAttribute("href", url)
-    link.setAttribute("download", `JSSG_Contributions_Report_${new Date().toISOString().substring(0, 10)}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
-  }
-
-  // Print filtered report
-  const handlePrintReport = () => {
-    window.print()
-  }
-
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -197,31 +150,6 @@ export default function ContributionsPage() {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => fetchRecords(true)}
-            disabled={refreshing}
-            title="Refresh list"
-            className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 shadow-xs hover:bg-slate-50 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-          </button>
-
-          <button
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          >
-            <Download className="h-4 w-4 text-slate-500" />
-            Export Excel
-          </button>
-
-          <button
-            onClick={handlePrintReport}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          >
-            <Printer className="h-4 w-4 text-slate-500" />
-            Print Report
-          </button>
-
           <button
             onClick={() => setIsAddModalOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 transition"
@@ -506,13 +434,31 @@ export default function ContributionsPage() {
 
                       {/* Receipt Action Button */}
                       <td className="py-3.5 px-4 text-right print:hidden">
-                        <button
-                          onClick={() => setActiveReceipt(item)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-700 shadow-2xs hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
-                        >
-                          <Printer className="h-3.5 w-3.5" />
-                          Receipt
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setActiveReceipt(item)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-700 shadow-2xs hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            Receipt
+                          </button>
+                          {(item.receipt_url || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id)) && (
+                            <button
+                              onClick={() =>
+                                window.open(
+                                  item.receipt_url || getReceiptDownloadUrl(item.id),
+                                  "_blank",
+                                  "noopener,noreferrer"
+                                )
+                              }
+                              title="Download official PDF receipt"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              PDF
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )

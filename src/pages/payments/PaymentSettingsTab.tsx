@@ -12,7 +12,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { FormField } from "@/components/FormField"
-import { DateInput } from "@/components/DateInput"
 import { useData } from "@/lib/useData"
 import { getErrorMessage } from "@/lib/apiClient"
 import { getPaymentSettings, updatePaymentSettings } from "@/services/api/payments"
@@ -88,7 +87,7 @@ export function PaymentSettingsTab({ onSettingsUpdated }: { onSettingsUpdated?: 
                 Payment Module Settings & Configuration
               </CardTitle>
               <CardDescription>
-                Manage contribution rates, due dates, partial payment rules, and gateway configurations.
+                Manage contribution rates, billing periods, partial payment rules, and gateway configurations.
               </CardDescription>
             </div>
             <Button
@@ -109,10 +108,10 @@ export function PaymentSettingsTab({ onSettingsUpdated }: { onSettingsUpdated?: 
             <div className="space-y-4">
               <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 border-b pb-2">
                 <IndianRupee className="size-4 text-primary" />
-                Contribution Rate & Due Date Rules
+                Contribution Rate & Billing Period Rules
               </h3>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField
                   label="Rate Per Member (₹)"
                   hint="Base annual contribution amount per active eligible group member"
@@ -129,17 +128,6 @@ export function PaymentSettingsTab({ onSettingsUpdated }: { onSettingsUpdated?: 
                 </FormField>
 
                 <FormField
-                  label="Payment Due Date"
-                  hint="Official deadline for groups to submit annual contributions"
-                  required
-                >
-                  <DateInput
-                    value={form.due_date}
-                    onChange={(v) => setForm((s) => ({ ...s, due_date: v }))}
-                  />
-                </FormField>
-
-                <FormField
                   label="Active Billing / Financial Period"
                   hint="e.g. 2026-2027"
                   required
@@ -151,10 +139,10 @@ export function PaymentSettingsTab({ onSettingsUpdated }: { onSettingsUpdated?: 
                 </FormField>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
                 <FormField
                   label="Late Fee Surcharge (₹)"
-                  hint="Optional penalty applicable after due date expiry"
+                  hint="Optional surcharge penalty if applicable"
                 >
                   <Input
                     type="number"

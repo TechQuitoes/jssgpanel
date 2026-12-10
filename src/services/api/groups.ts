@@ -1,4 +1,5 @@
 import { apiRequest, unwrapItem, unwrapList } from "@/lib/apiClient"
+import { memoryCache } from "@/lib/cache"
 import type { ApiEnvelope, GroupAdmin, GroupInput, GroupMember, GroupRecord } from "@/types"
 
 const BASE = "/groups"
@@ -95,6 +96,7 @@ export async function createGroup(input: GroupInput): Promise<GroupRecord> {
     auth: true,
     body: input,
   })
+  memoryCache.invalidate("payments")
   return unwrapItem<GroupRecord>(payload)
 }
 
@@ -104,12 +106,14 @@ export async function updateGroup(id: string, input: Partial<GroupInput>): Promi
     auth: true,
     body: input,
   })
+  memoryCache.invalidate("payments")
   return unwrapItem<GroupRecord>(payload)
 }
 
 export async function removeGroup(id: string, force = true): Promise<void> {
   const query = force ? "?force=true" : ""
   await apiRequest(`${BASE}/${id}${query}`, { method: "DELETE", auth: true })
+  memoryCache.invalidate("payments")
 }
 
 interface MediaRecord {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Loader2, Plus, Save, Star, Trash2 } from "lucide-react"
+import { Loader2, Plus, Save, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -47,7 +47,8 @@ export function GuestAdPricingSettingsDialog({
 }: GuestAdPricingSettingsDialogProps) {
   const [rows, setRows] = useState<EditablePlanRow[]>([])
   const [loading, setLoading] = useState(false)
-  const [savingId, setSavingId] = useState<string | null>(null)
+  const [savingAll, setSavingAll] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -58,7 +59,6 @@ export function GuestAdPricingSettingsDialog({
   const [newDurationValue, setNewDurationValue] = useState("1")
   const [newPrice, setNewPrice] = useState("")
   const [newDescription, setNewDescription] = useState("")
-  const [newIsDefault, setNewIsDefault] = useState(false)
 
   const loadPlans = useCallback(async () => {
     setLoading(true)
@@ -95,45 +95,51 @@ export function GuestAdPricingSettingsDialog({
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
   }
 
-  const handleSaveRow = async (row: EditablePlanRow) => {
-    const priceNum = Number(row.price)
-    const durNum = Number(row.duration_value)
-    if (!row.label.trim()) {
-      toast.error("Plan label is required.")
-      return
-    }
-    if (!Number.isFinite(durNum) || durNum < 1) {
-      toast.error("Duration must be at least 1.")
-      return
-    }
-    if (!Number.isFinite(priceNum) || priceNum <= 0) {
-      toast.error("Price must be greater than 0.")
-      return
+  const handleSaveAllRows = async () => {
+    if (rows.length === 0) return
+
+    for (const row of rows) {
+      const priceNum = Number(row.price)
+      const durNum = Number(row.duration_value)
+      if (!row.label.trim()) {
+        toast.error("Plan label is required.")
+        return
+      }
+      if (!Number.isFinite(durNum) || durNum < 1) {
+        toast.error(`Duration must be at least 1 for "${row.label}".`)
+        return
+      }
+      if (!Number.isFinite(priceNum) || priceNum <= 0) {
+        toast.error(`Price must be greater than 0 for "${row.label}".`)
+        return
+      }
     }
 
-    setSavingId(row.id)
+    setSavingAll(true)
     try {
-      await updateGuestAdPlan(row.id, {
-        label: row.label.trim(),
-        description: row.description.trim() || null,
-        duration_type: row.duration_type,
-        duration_value: durNum,
-        price: priceNum,
-        is_active: row.is_active,
-        is_default: row.is_default,
-      })
-      toast.success(`Updated guest plan "${row.label}"`)
+      for (const row of rows) {
+        await updateGuestAdPlan(row.id, {
+          label: row.label.trim(),
+          description: row.description.trim() || null,
+          duration_type: row.duration_type,
+          duration_value: Number(row.duration_value),
+          price: Number(row.price),
+          is_active: row.is_active,
+          is_default: row.is_default,
+        })
+      }
+      toast.success("Updated all guest plans")
       await loadPlans()
       onSaved?.()
     } catch (err) {
-      toast.error(getErrorMessage(err, "Could not update guest plan."))
+      toast.error(getErrorMessage(err, "Could not update guest plans."))
     } finally {
-      setSavingId(null)
+      setSavingAll(false)
     }
   }
 
   const handleDeleteRow = async (row: EditablePlanRow) => {
-    setSavingId(row.id)
+    setDeletingId(row.id)
     try {
       const res = await deleteGuestAdPlan(row.id)
       toast.success(
@@ -146,7 +152,7 @@ export function GuestAdPricingSettingsDialog({
     } catch (err) {
       toast.error(getErrorMessage(err, "Could not delete guest plan."))
     } finally {
-      setSavingId(null)
+      setDeletingId(null)
     }
   }
 
@@ -177,7 +183,7 @@ export function GuestAdPricingSettingsDialog({
         duration_value: durNum,
         price: priceNum,
         is_active: true,
-        is_default: newIsDefault,
+        is_default: false,
         sort_order: rows.length + 1,
       })
       toast.success(`Guest plan "${newLabel.trim()}" created!`)
@@ -186,7 +192,6 @@ export function GuestAdPricingSettingsDialog({
       setNewDurationValue("1")
       setNewPrice("")
       setNewDescription("")
-      setNewIsDefault(false)
       setShowAddForm(false)
       await loadPlans()
       onSaved?.()
@@ -284,11 +289,7 @@ export function GuestAdPricingSettingsDialog({
                   className="mt-1 bg-background"
                 />
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-                  <Switch checked={newIsDefault} onCheckedChange={setNewIsDefault} />
-                  Set as default plan
-                </label>
+              <div className="flex items-center justify-end gap-2">
                 <Button type="submit" size="sm" disabled={creating} className="gap-1.5">
                   {creating && <Loader2 className="size-3.5 animate-spin" />}
                   Create Plan
@@ -317,7 +318,7 @@ export function GuestAdPricingSettingsDialog({
         ) : (
           <div className="space-y-3">
             {rows.map((row) => {
-              const isBusy = savingId === row.id
+              const isBusy = deletingId === row.id || savingAll
               return (
                 <div
                   key={row.id}
@@ -326,12 +327,6 @@ export function GuestAdPricingSettingsDialog({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-sm">{row.label}</span>
-                      {row.is_default && (
-                        <Badge className="bg-amber-50 text-amber-800 border-amber-200 text-[10px]">
-                          <Star className="size-2.5 mr-1 fill-amber-500 text-amber-500" />
-                          Default
-                        </Badge>
-                      )}
                       {!row.is_active && (
                         <Badge variant="secondary" className="text-[10px]">
                           Inactive
@@ -349,16 +344,6 @@ export function GuestAdPricingSettingsDialog({
                           }
                         />
                         <span>Active</span>
-                      </label>
-                      <label className="flex items-center gap-1.5 cursor-pointer">
-                        <Switch
-                          size="sm"
-                          checked={row.is_default}
-                          onCheckedChange={(checked) =>
-                            updateRowField(row.id, { is_default: checked })
-                          }
-                        />
-                        <span>Default</span>
                       </label>
                     </div>
                   </div>
@@ -412,20 +397,6 @@ export function GuestAdPricingSettingsDialog({
                     <div className="sm:col-span-3 flex items-center justify-end gap-1.5">
                       <Button
                         type="button"
-                        size="sm"
-                        disabled={isBusy}
-                        onClick={() => void handleSaveRow(row)}
-                        className="h-8 gap-1 px-2.5 text-xs"
-                      >
-                        {isBusy ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Save className="size-3.5" />
-                        )}
-                        Save
-                      </Button>
-                      <Button
-                        type="button"
                         size="icon"
                         variant="ghost"
                         disabled={isBusy}
@@ -433,7 +404,11 @@ export function GuestAdPricingSettingsDialog({
                         className="size-8 text-destructive hover:text-destructive"
                         title="Delete or deactivate plan"
                       >
-                        <Trash2 className="size-3.5" />
+                        {deletingId === row.id ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="size-3.5" />
+                        )}
                       </Button>
                     </div>
                   </div>
@@ -447,6 +422,21 @@ export function GuestAdPricingSettingsDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
+          {rows.length > 0 && (
+            <Button
+              type="button"
+              disabled={loading || savingAll}
+              onClick={() => void handleSaveAllRows()}
+              className="gap-1.5"
+            >
+              {savingAll ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Save className="size-3.5" />
+              )}
+              Save All Plans
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

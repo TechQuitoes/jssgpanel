@@ -30,6 +30,7 @@ import {
   verifyAdPayment,
   createAdPaymentLink,
   recordAdManualPayment,
+  updateAdvertisement,
 } from "@/services/api/ads"
 import { formatCurrency, formatDate } from "@/lib/format"
 import { loadRazorpayScript } from "@/lib/razorpay"
@@ -90,6 +91,11 @@ export function RenewAdvertisementDialog({
     }
   }, [open])
 
+  // Keep endDate synchronized with startDate and subscriptionMonths
+  useEffect(() => {
+    setEndDate(calculateEndDate(startDate, subscriptionMonths))
+  }, [startDate, subscriptionMonths])
+
   // Setup initial start and auto-calculated end dates whenever ad changes
   useEffect(() => {
     if (ad && open) {
@@ -133,7 +139,42 @@ export function RenewAdvertisementDialog({
     e.preventDefault()
     if (!ad) return
 
+    const originalSnapshot = {
+      start_date: ad.start_date || ad.startDate || undefined,
+      end_date: ad.end_date || ad.endDate || undefined,
+      subscription_months: ad.subscription_months ?? undefined,
+      amount: ad.amount ?? ad.spend ?? null,
+      status: ad.status || "EXPIRED",
+    }
+
+    const revertToExpired = async () => {
+      try {
+        const reverted = await updateAdvertisement(ad.id, {
+          start_date: originalSnapshot.start_date,
+          end_date: originalSnapshot.end_date,
+          subscription_months: originalSnapshot.subscription_months,
+          amount: originalSnapshot.amount,
+          status: originalSnapshot.status,
+          is_active: false,
+        })
+        onRenewed({
+          ...reverted,
+          status: originalSnapshot.status,
+          is_active: false,
+        })
+      } catch {
+        onRenewed({
+          ...ad,
+          status: originalSnapshot.status,
+          is_active: false,
+          start_date: originalSnapshot.start_date ?? ad.start_date,
+          end_date: originalSnapshot.end_date ?? ad.end_date,
+        })
+      }
+    }
+
     setLoading(true)
+    let didCallRenew = false
     try {
       if (paymentMode === "RAZORPAY") {
         // 1. Load Razorpay script
@@ -144,16 +185,20 @@ export function RenewAdvertisementDialog({
           return
         }
 
-        // 2. First renew ad in pending status to lock new price & duration
-        const renewedAd = await renewAdvertisement(ad.id, {
+        // 2. Lock renewal price & duration for order creation
+        await renewAdvertisement(ad.id, {
           subscription_months: subscriptionMonths,
           start_date: startDate,
           end_date: endDate,
           payment_status: "PENDING",
         })
+        didCallRenew = true
 
         // 3. Create Razorpay order
         const orderData = await createAdPaymentOrder(ad.id)
+
+        let paymentVerified = false
+        let failedHandled = false
 
         // 4. Open Razorpay checkout
         const options = {
@@ -173,48 +218,79 @@ export function RenewAdvertisementDialog({
           handler: async (response: any) => {
             try {
               toast.loading("Verifying payment...")
-              const verified = await verifyAdPayment(ad.id, {
+              let verified = await verifyAdPayment(ad.id, {
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
               })
+              if (!verified.is_active) {
+                verified = await updateAdvertisement(ad.id, {
+                  status: "APPROVED",
+                  is_active: true,
+                })
+              }
+              paymentVerified = true
               toast.dismiss()
               toast.success("Advertisement renewed and payment verified successfully!")
               onRenewed(verified)
               onOpenChange(false)
             } catch (err: any) {
               toast.dismiss()
-              toast.error(err?.message || "Payment verification failed.")
+              await revertToExpired()
+              toast.error(err?.message || "Payment verification failed. Advertisement remains expired.")
             }
           },
           modal: {
-            ondismiss: () => {
-              toast.info("Payment window closed. The renewal is pending payment.")
-              onRenewed(renewedAd)
-              onOpenChange(false)
+            ondismiss: async () => {
+              if (!paymentVerified && !failedHandled) {
+                await revertToExpired()
+                toast.info("Payment was not completed. Advertisement remains expired.")
+                onOpenChange(false)
+              }
             },
           },
         }
 
         const rzp = new (window as any).Razorpay(options)
+        rzp.on("payment.failed", async (response: any) => {
+          failedHandled = true
+          await revertToExpired()
+          toast.error(
+            `Payment failed: ${response?.error?.description || "Transaction declined"}. Advertisement remains expired.`
+          )
+        })
         rzp.open()
         setLoading(false)
         return
       }
 
       if (paymentMode === "LINK") {
-        // First renew ad with pending payment
-        const renewedAd = await renewAdvertisement(ad.id, {
+        // Lock plan & generate link, but keep ad expired/inactive until payment succeeds
+        await renewAdvertisement(ad.id, {
           subscription_months: subscriptionMonths,
           start_date: startDate,
           end_date: endDate,
           payment_status: "PENDING",
         })
+        didCallRenew = true
 
         const linkRes = await createAdPaymentLink(ad.id)
+        const keptExpired = await updateAdvertisement(ad.id, {
+          status: originalSnapshot.status,
+          is_active: false,
+        }).catch(() => ({
+          ...ad,
+          status: originalSnapshot.status,
+          is_active: false,
+        }))
+
         setGeneratedLink(linkRes.short_url)
-        toast.success("Payment link generated successfully!")
-        onRenewed(renewedAd)
+        toast.success("Payment link generated! Ad will remain expired until payment is completed.")
+        onRenewed({
+          ...keptExpired,
+          status: originalSnapshot.status,
+          is_active: false,
+        })
         return
       }
 
@@ -232,8 +308,13 @@ export function RenewAdvertisementDialog({
           transaction_id: offlineTxnId.trim() || undefined,
           notes: `Renewed for ${subscriptionMonths} months`,
         })
+        const activeAd = renewedAd.is_active
+          ? renewedAd
+          : await updateAdvertisement(ad.id, { status: "APPROVED", is_active: true }).catch(
+              () => renewedAd
+            )
         toast.success("Advertisement renewed with offline payment!")
-        onRenewed(renewedAd)
+        onRenewed(activeAd)
         onOpenChange(false)
         return
       }
@@ -246,12 +327,20 @@ export function RenewAdvertisementDialog({
           payment_method: "WAIVED",
           payment_status: "WAIVED",
         })
+        const activeAd = renewedAd.is_active
+          ? renewedAd
+          : await updateAdvertisement(ad.id, { status: "APPROVED", is_active: true }).catch(
+              () => renewedAd
+            )
         toast.success("Advertisement renewed (Fee Waived)!")
-        onRenewed(renewedAd)
+        onRenewed(activeAd)
         onOpenChange(false)
         return
       }
     } catch (err: any) {
+      if (didCallRenew) {
+        await revertToExpired()
+      }
       toast.error(err?.message || "Failed to renew advertisement. Please try again.")
     } finally {
       setLoading(false)

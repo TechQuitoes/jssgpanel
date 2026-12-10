@@ -4,13 +4,13 @@ import { toast } from "sonner"
 import {
   AlertCircle,
   ArrowLeft,
-  Calendar,
-  CalendarClock,
   Check,
   CheckCircle2,
-  Clock,
+  ChevronDown,
+  ChevronRight,
   Copy,
   CreditCard,
+  Download,
   History,
   IndianRupee,
   ReceiptText,
@@ -24,13 +24,14 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input"
 import { StatusBadge } from "@/components/StatusBadge"
 import { useData } from "@/lib/useData"
-import { formatCurrency, formatDate, formatDateTime } from "@/lib/format"
+import { formatCurrency, formatDateTime } from "@/lib/format"
 import { getErrorMessage } from "@/lib/apiClient"
 import { loadRazorpayScript } from "@/lib/razorpay"
 import { triggerPaymentNotification } from "@/lib/notifications"
 import {
   createGroupCheckoutOrder,
   getGroupObligationDetail,
+  getReceiptDownloadUrl,
   verifyGroupCheckoutPayment,
 } from "@/services/api/payments"
 import type { GroupObligationRecord } from "@/types"
@@ -64,6 +65,7 @@ export default function GroupPayPage() {
   const [submitting, setSubmitting] = useState(false)
   const [paymentSuccess, setPaymentSuccess] = useState<boolean>(false)
   const [lastPaymentAmount, setLastPaymentAmount] = useState<number>(0)
+  const [transactionsOpen, setTransactionsOpen] = useState<boolean>(false)
 
   // Initialize selected amount to the entire pending balance once loaded
   useEffect(() => {
@@ -75,7 +77,6 @@ export default function GroupPayPage() {
   const pendingAmount = group?.pending_amount ?? 0
   const expectedAmount = group?.expected_amount ?? 0
   const collectedAmount = group?.collected_amount ?? 0
-  const dueDateStr = group?.due_date || "2027-03-31"
 
   // Quick preset selections
   const setPercentageAmount = (pct: number) => {
@@ -106,26 +107,6 @@ export default function GroupPayPage() {
   const projectedCollected = collectedAmount + amountToPay
   const projectedPct = expectedAmount > 0 ? Math.min(100, (projectedCollected / expectedAmount) * 100) : 0
   const remainingAfterPayment = Math.max(0, expectedAmount - projectedCollected)
-
-  // Due Date calculation (Days remaining / Overdue)
-  const calculateDueStatus = (dStr: string) => {
-    const due = new Date(dStr.length === 10 ? `${dStr}T00:00:00` : dStr)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const diffTime = due.getTime() - today.getTime()
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-
-    if (diffDays < 0) {
-      return { text: `Overdue by ${Math.abs(diffDays)} days`, tone: "text-rose-600 bg-rose-50 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900" }
-    } else if (diffDays === 0) {
-      return { text: "Due today", tone: "text-amber-600 bg-amber-50 border-amber-200 dark:bg-amber-950/40 dark:border-amber-900" }
-    } else if (diffDays <= 15) {
-      return { text: `Due in ${diffDays} days`, tone: "text-amber-600 bg-amber-50 border-amber-200 dark:bg-amber-950/40 dark:border-amber-900" }
-    }
-    return { text: `Due on ${formatDate(dStr)}`, tone: "text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900" }
-  }
-
-  const dueStatus = calculateDueStatus(dueDateStr)
 
   // Proceed with Payment
   const handleProceedPayment = async () => {
@@ -267,32 +248,17 @@ export default function GroupPayPage() {
     <div className="w-full space-y-6 pb-12">
       {/* Top Navigation Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => navigate("/admin/payments")}
-            className="gap-1.5"
-          >
-            <ArrowLeft className="size-4" />
-            Back to Payments
-          </Button>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-              Pay Group Contribution
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Super Admin Checkout &bull; FY {group.billing_period}
-            </p>
-          </div>
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            Complete Group Payment
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            Super Admin Checkout &bull; FY {group.billing_period}
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
           <StatusBadge status={group.status} />
-          <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${dueStatus.tone}`}>
-            <CalendarClock className="size-3.5" />
-            {dueStatus.text}
-          </span>
         </div>
       </div>
 
@@ -347,15 +313,6 @@ export default function GroupPayPage() {
                 <span>&bull;</span>
                 <span>FY {group.billing_period}</span>
               </CardDescription>
-            </div>
-
-            {/* Due Date Indicator */}
-            <div className="flex items-center gap-2 rounded-lg bg-background/80 px-3 py-1.5 border shadow-2xs">
-              <Calendar className="size-4 text-primary" />
-              <div className="text-left text-xs">
-                <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Payment Due Date</p>
-                <p className="font-semibold text-foreground">{formatDate(dueDateStr)}</p>
-              </div>
             </div>
           </div>
         </CardHeader>
@@ -654,21 +611,6 @@ export default function GroupPayPage() {
                   </div>
                 </div>
 
-                {/* Due Date & Policy Reminder */}
-                <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-xs dark:border-amber-900/50 dark:bg-amber-950/20">
-                  <div className="flex items-start gap-2">
-                    <Clock className="size-4 text-amber-600 shrink-0 mt-0.5" />
-                    <div className="space-y-0.5">
-                      <p className="font-semibold text-amber-900 dark:text-amber-200">
-                        Due Date Reminder: {formatDate(dueDateStr)}
-                      </p>
-                      <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                        Full collection before the deadline ensures the group maintains active membership in the Federation.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
                 {/* View Ledger & History link */}
                 <div className="pt-1 text-center">
                   <Button
@@ -676,6 +618,7 @@ export default function GroupPayPage() {
                     size="sm"
                     className="w-full text-xs text-muted-foreground hover:text-foreground"
                     onClick={() => {
+                      setTransactionsOpen(true)
                       document.getElementById("ledger-history-section")?.scrollIntoView({ behavior: "smooth" })
                     }}
                   >
@@ -720,59 +663,7 @@ export default function GroupPayPage() {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-5 pt-4">
-          {/* Obligation Snapshot Grid */}
-          <div className="rounded-xl border p-4 bg-muted/20 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5 text-xs">
-              <span className="font-semibold uppercase tracking-wider text-muted-foreground">
-                Billing Period: <span className="text-foreground">{group.billing_period}</span>
-              </span>
-              <div className="flex items-center gap-3">
-                <span className="text-muted-foreground flex items-center gap-1 font-medium">
-                  <CalendarClock className="size-3 text-primary" />
-                  Due Date: {formatDate(dueDateStr)}
-                </span>
-                <StatusBadge status={group.status} />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-              <div>
-                <p className="text-xs text-muted-foreground">Eligible Members</p>
-                <p className="font-semibold text-foreground flex items-center gap-1">
-                  <Users className="size-3.5 text-primary" />
-                  {memberCount}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Rate / Member</p>
-                <p className="font-semibold text-foreground">₹{group.rate_per_member}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Expected</p>
-                <p className="font-semibold text-foreground">{formatCurrency(group.expected_amount)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Collected</p>
-                <p className="font-semibold text-emerald-600 dark:text-emerald-400">
-                  {formatCurrency(group.collected_amount)}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between border-t pt-2.5 text-xs gap-2">
-              <div className="text-muted-foreground font-mono">
-                Calculation: {memberCount} members × ₹{group.rate_per_member} = <span className="text-foreground font-semibold">{formatCurrency(group.expected_amount)}</span>
-              </div>
-              <div className="flex items-center gap-1 font-medium">
-                <span className="text-muted-foreground">Outstanding Balance:</span>
-                <span className="font-bold text-rose-600 dark:text-rose-400 text-sm">
-                  {formatCurrency(group.pending_amount)}
-                </span>
-              </div>
-            </div>
-          </div>
-
+        <CardContent className="space-y-4 pt-4">
           {/* Active Payment Link (if any) */}
           {group.active_payment_link_url && (
             <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
@@ -800,80 +691,125 @@ export default function GroupPayPage() {
             </div>
           )}
 
-          {/* Transactions History */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                <ReceiptText className="size-4 text-primary" />
-                Payment Transactions ({transactions.length})
-              </h4>
-              {detailData.loading && <span className="text-xs text-muted-foreground">Refreshing…</span>}
-            </div>
-
-            {transactions.length === 0 ? (
-              <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground space-y-1">
-                <ReceiptText className="size-8 mx-auto text-muted-foreground/50 mb-2" />
-                <p className="font-medium">No verified payments recorded yet for this group.</p>
-                <p className="text-xs">When payments are completed via Razorpay checkout or payment links, they will be listed here.</p>
+          {/* Collapsible Payment Transactions Card */}
+          <div className="rounded-xl border bg-card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setTransactionsOpen((open) => !open)}
+              aria-expanded={transactionsOpen}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/40 transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                <ReceiptText className="size-4 text-primary shrink-0" />
+                <span className="text-sm font-semibold text-foreground">
+                  Payment Transactions ({transactions.length})
+                </span>
+                {detailData.loading && (
+                  <span className="text-xs text-muted-foreground">Refreshing…</span>
+                )}
               </div>
-            ) : (
-              <div className="space-y-2.5">
-                {transactions.map((tx) => {
-                  const txRef = tx.razorpay_payment_id ?? tx.provider_transaction_id ?? tx.id
-                  return (
-                    <div
-                      key={tx.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border bg-card p-3.5 text-sm hover:border-primary/40 transition-colors shadow-2xs"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold text-foreground">
-                            {tx.transaction_type.replaceAll("_", " ")}
-                          </p>
-                          {tx.payment_method && (
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase font-mono font-semibold text-muted-foreground">
-                              {tx.payment_method}
-                            </span>
-                          )}
-                          <StatusBadge status={tx.status} />
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
-                          <span>Txn: {txRef}</span>
-                          {tx.razorpay_order_id && (
-                            <>
-                              <span>•</span>
-                              <span>Order: {tx.razorpay_order_id}</span>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard.writeText(txRef)
-                              toast.success("Transaction ID copied!")
-                            }}
-                            className="text-primary hover:underline font-sans text-[11px] inline-flex items-center gap-0.5 ml-1"
-                            title="Copy transaction reference"
-                          >
-                            <Copy className="size-3" />
-                            Copy
-                          </button>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {tx.paid_at ? formatDateTime(tx.paid_at) : formatDateTime(tx.created_at)}
-                        </p>
-                      </div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span>{transactionsOpen ? "Hide" : "View"}</span>
+                {transactionsOpen ? (
+                  <ChevronDown className="size-4 shrink-0 text-foreground" />
+                ) : (
+                  <ChevronRight className="size-4 shrink-0 text-foreground" />
+                )}
+              </div>
+            </button>
 
-                      <div className="flex items-center sm:flex-col sm:items-end justify-between sm:justify-center border-t sm:border-t-0 pt-2 sm:pt-0">
-                        {tx.amount !== null && (
-                          <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-                            {formatCurrency(tx.amount)}
-                          </span>
-                        )}
-                        <span className="text-[10px] text-muted-foreground">Verified Gateway Capture</span>
-                      </div>
-                    </div>
-                  )
-                })}
+            {transactionsOpen && (
+              <div className="border-t p-3.5 bg-muted/10">
+                {transactions.length === 0 ? (
+                  <div className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground space-y-1 bg-card">
+                    <ReceiptText className="size-7 mx-auto text-muted-foreground/50 mb-1.5" />
+                    <p className="font-medium">No verified payments recorded yet for this group.</p>
+                    <p className="text-xs">When payments are completed via Razorpay checkout or payment links, they will be listed here.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {transactions.map((tx) => {
+                      const txRef = tx.razorpay_payment_id ?? tx.provider_transaction_id ?? tx.id
+                      return (
+                        <div
+                          key={tx.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border bg-card p-3.5 text-sm hover:border-primary/40 transition-colors shadow-2xs"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-semibold text-foreground">
+                                {tx.transaction_type.replaceAll("_", " ")}
+                              </p>
+                              {tx.payment_method && (
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase font-mono font-semibold text-muted-foreground">
+                                  {tx.payment_method}
+                                </span>
+                              )}
+                              {tx.receipt_no && (
+                                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-primary">
+                                  {tx.receipt_no}
+                                </span>
+                              )}
+                              <StatusBadge status={tx.status} />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+                              <span>Txn: {txRef}</span>
+                              {tx.razorpay_order_id && (
+                                <>
+                                  <span>•</span>
+                                  <span>Order: {tx.razorpay_order_id}</span>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(txRef)
+                                  toast.success("Transaction ID copied!")
+                                }}
+                                className="text-primary hover:underline font-sans text-[11px] inline-flex items-center gap-0.5 ml-1"
+                                title="Copy transaction reference"
+                              >
+                                <Copy className="size-3" />
+                                Copy
+                              </button>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              {tx.paid_at ? formatDateTime(tx.paid_at) : formatDateTime(tx.created_at)}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center sm:flex-col sm:items-end justify-between sm:justify-center gap-1.5 border-t sm:border-t-0 pt-2 sm:pt-0">
+                            {tx.amount !== null && (
+                              <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">
+                                {formatCurrency(tx.amount)}
+                              </span>
+                            )}
+                            {tx.status === "SUCCESS" && tx.payment_id ? (
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                className="h-7 gap-1 text-xs"
+                                onClick={() =>
+                                  window.open(
+                                    tx.receipt_url || getReceiptDownloadUrl(tx.payment_id),
+                                    "_blank",
+                                    "noopener,noreferrer"
+                                  )
+                                }
+                              >
+                                <Download className="size-3" />
+                                Receipt PDF
+                              </Button>
+                            ) : (
+                              <span className="text-[10px] text-muted-foreground">Verified Gateway Capture</span>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>

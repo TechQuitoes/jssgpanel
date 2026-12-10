@@ -7,7 +7,6 @@ import {
   Plus,
   Save,
   ShieldCheck,
-  Star,
   Trash2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -135,7 +134,7 @@ export function AdvertisementPricingSettingsDialog({
   const [plans, setPlans] = useState<EditablePlanRow[]>([])
   const [legacyMode, setLegacyMode] = useState(false)
   const [plansLoading, setPlansLoading] = useState(false)
-  const [savingPlanId, setSavingPlanId] = useState<string | null>(null)
+  const [savingAll, setSavingAll] = useState(false)
   const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -146,7 +145,6 @@ export function AdvertisementPricingSettingsDialog({
   const [newDurationType, setNewDurationType] = useState<"DAYS" | "MONTHS">("MONTHS")
   const [newDurationValue, setNewDurationValue] = useState("1")
   const [newPrice, setNewPrice] = useState("")
-  const [newIsDefault, setNewIsDefault] = useState(false)
 
   useEffect(() => {
     if (open) {
@@ -233,63 +231,60 @@ export function AdvertisementPricingSettingsDialog({
     setPlans((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
 
-  async function handleSavePlan(row: EditablePlanRow) {
-    const durationVal = Number(row.duration_value)
-    const priceVal = Number(row.price)
-    if (!row.label.trim()) {
-      toast.error("Plan label is required")
-      return
-    }
-    if (!Number.isFinite(durationVal) || durationVal < 1) {
-      toast.error("Duration must be at least 1")
-      return
-    }
-    if (!Number.isFinite(priceVal) || priceVal <= 0) {
-      toast.error("Enter a price greater than zero")
-      return
+  async function handleSaveAllPlans() {
+    if (plans.length === 0) return
+
+    for (const row of plans) {
+      const durationVal = Number(row.duration_value)
+      const priceVal = Number(row.price)
+      if (!row.label.trim()) {
+        toast.error("Plan label is required")
+        return
+      }
+      if (!Number.isFinite(durationVal) || durationVal < 1) {
+        toast.error(`Duration must be at least 1 for "${row.label}"`)
+        return
+      }
+      if (!Number.isFinite(priceVal) || priceVal <= 0) {
+        toast.error(`Enter a price greater than zero for "${row.label}"`)
+        return
+      }
     }
 
-    setSavingPlanId(row.id)
+    setSavingAll(true)
     try {
-      if (legacyMode || row.legacyOnly) {
-        await updateSubscriptionPricing([{ months: row.months, price: priceVal }])
-        toast.success(`Updated ${row.label} pricing`)
+      if (legacyMode || plans.every((r) => r.legacyOnly)) {
+        await updateSubscriptionPricing(
+          plans.map((row) => ({ months: row.months, price: Number(row.price) }))
+        )
+        toast.success("Updated all plan pricing")
       } else {
-        await updateAdPlan(row.id, {
-          target_role: roleTab,
-          label: row.label.trim(),
-          description: row.description.trim() || null,
-          duration_type: row.duration_type,
-          duration_value: Math.trunc(durationVal),
-          price: priceVal,
-          currency: row.currency || "INR",
-          sort_order: row.sort_order,
-          is_active: row.is_active,
-          is_default: row.is_default,
-        })
-        toast.success(`Updated "${row.label}" plan for ${roleTab}`)
+        for (const row of plans) {
+          if (row.legacyOnly) {
+            await updateSubscriptionPricing([{ months: row.months, price: Number(row.price) }])
+          } else {
+            await updateAdPlan(row.id, {
+              target_role: roleTab,
+              label: row.label.trim(),
+              description: row.description.trim() || null,
+              duration_type: row.duration_type,
+              duration_value: Math.trunc(Number(row.duration_value)),
+              price: Number(row.price),
+              currency: row.currency || "INR",
+              sort_order: row.sort_order,
+              is_active: row.is_active,
+              is_default: row.is_default,
+            })
+          }
+        }
+        toast.success(`Updated all plans for ${roleTab}`)
       }
       await loadPlansForRole(roleTab)
       onSaved?.()
     } catch (err) {
-      toast.error(getErrorMessage(err, "Failed to update plan"))
+      toast.error(getErrorMessage(err, "Failed to update plans"))
     } finally {
-      setSavingPlanId(null)
-    }
-  }
-
-  async function handleSetDefault(row: EditablePlanRow) {
-    if (legacyMode || row.legacyOnly) return
-    setSavingPlanId(row.id)
-    try {
-      await updateAdPlan(row.id, { is_default: true })
-      toast.success(`"${row.label}" is now default for ${roleTab}`)
-      await loadPlansForRole(roleTab)
-      onSaved?.()
-    } catch (err) {
-      toast.error(getErrorMessage(err, "Failed to set default plan"))
-    } finally {
-      setSavingPlanId(null)
+      setSavingAll(false)
     }
   }
 
@@ -340,7 +335,7 @@ export function AdvertisementPricingSettingsDialog({
         currency: "INR",
         sort_order: (plans.length + 1) * 10,
         is_active: true,
-        is_default: newIsDefault,
+        is_default: false,
       })
       toast.success(`Created "${newLabel.trim()}" plan for ${roleTab}`)
       setNewLabel("")
@@ -348,7 +343,6 @@ export function AdvertisementPricingSettingsDialog({
       setNewDurationType("MONTHS")
       setNewDurationValue("1")
       setNewPrice("")
-      setNewIsDefault(false)
       await loadPlansForRole(roleTab)
       onSaved?.()
     } catch (err) {
@@ -537,12 +531,6 @@ export function AdvertisementPricingSettingsDialog({
                       <Badge variant="outline" className="text-[10px]">
                         {row.target_role}
                       </Badge>
-                      {row.is_default && (
-                        <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] gap-1">
-                          <Star className="size-2.5 fill-amber-500 text-amber-600" />
-                          Default
-                        </Badge>
-                      )}
                       {!row.is_active && (
                         <Badge variant="secondary" className="text-[10px]">
                           Inactive
@@ -561,19 +549,6 @@ export function AdvertisementPricingSettingsDialog({
                           />
                           <span className="text-[11px] text-muted-foreground">Active</span>
                         </div>
-                        {!row.is_default && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-xs"
-                            disabled={savingPlanId === row.id}
-                            onClick={() => void handleSetDefault(row)}
-                          >
-                            <Star className="size-3.5 mr-1" />
-                            Set Default
-                          </Button>
-                        )}
                       </div>
                     )}
                   </div>
@@ -629,27 +604,13 @@ export function AdvertisementPricingSettingsDialog({
                           onChange={(e) => updateRow(row.id, { price: e.target.value })}
                           className="h-8 text-xs"
                         />
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          className="h-8 px-2.5 shrink-0"
-                          disabled={savingPlanId === row.id}
-                          onClick={() => void handleSavePlan(row)}
-                        >
-                          {savingPlanId === row.id ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <Save className="size-3.5" />
-                          )}
-                        </Button>
                         {!legacyMode && !row.legacyOnly && (
                           <Button
                             type="button"
                             size="sm"
                             variant="ghost"
                             className="h-8 px-2 text-destructive hover:text-destructive shrink-0"
-                            disabled={deletingPlanId === row.id}
+                            disabled={deletingPlanId === row.id || savingAll}
                             onClick={() => void handleDeletePlan(row)}
                           >
                             {deletingPlanId === row.id ? (
@@ -685,14 +646,6 @@ export function AdvertisementPricingSettingsDialog({
                   <Plus className="size-3.5 text-primary" />
                   Add New Plan for {activeTabMeta.label}
                 </p>
-                <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={newIsDefault}
-                    onChange={(e) => setNewIsDefault(e.target.checked)}
-                  />
-                  Set as default
-                </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <div className="sm:col-span-4 space-y-1">
@@ -766,6 +719,21 @@ export function AdvertisementPricingSettingsDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
+          {plans.length > 0 && (
+            <Button
+              type="button"
+              disabled={plansLoading || savingAll}
+              onClick={() => void handleSaveAllPlans()}
+              className="gap-1.5"
+            >
+              {savingAll ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Save className="size-3.5" />
+              )}
+              Save All Plans
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
