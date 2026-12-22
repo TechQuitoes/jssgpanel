@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge"
 import { useAppNotifications } from "@/lib/notifications"
 import { formatCurrency } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { formatDate } from "@/lib/format"
 import type { AppNotificationCategory, AppNotificationItem } from "@/types"
 import {
   getDesktopNotificationPermission,
@@ -35,7 +36,7 @@ function formatTimeAgo(isoString: string): string {
     if (diffHr < 24) return `${diffHr}h ago`
     const diffDay = Math.floor(diffHr / 24)
     if (diffDay < 7) return `${diffDay}d ago`
-    return new Date(isoString).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+    return formatDate(isoString)
   } catch {
     return "Recently"
   }

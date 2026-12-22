@@ -121,7 +121,7 @@ export default function EventsPage() {
       header: "When",
       cell: (e) => (
         <div className="leading-tight">
-          <p>{e.event_date ?? (e.starts_at ? formatDate(e.starts_at) : "—")}</p>
+          <p>{e.event_date ? formatDate(e.event_date) : e.starts_at ? formatDate(e.starts_at) : "—"}</p>
           <p className="text-xs text-muted-foreground">{timeRange(e)}</p>
         </div>
       ),

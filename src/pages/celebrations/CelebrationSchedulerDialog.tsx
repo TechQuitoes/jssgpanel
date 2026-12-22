@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { getErrorMessage } from "@/lib/apiClient"
+import { formatDate } from "@/lib/format"
 import {
   runCelebrationAutoWish,
   updateCelebrationSettings,
@@ -301,7 +302,7 @@ export function CelebrationSchedulerDialog({
                   <div className="space-y-0.5">
                     <p className="font-semibold text-[#2B1E16]">
                       Last Manual Trigger ({lastRunResult.dry_run ? "Dry Run" : "Live Run"} —{" "}
-                      {lastRunResult.wish_date})
+                      {formatDate(lastRunResult.wish_date)})
                     </p>
                     <p className="text-muted-foreground">
                       {lastRunResult.skipped

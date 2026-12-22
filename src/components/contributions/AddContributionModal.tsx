@@ -4,6 +4,7 @@ import type { ContributionManualInput, ContributionRecord } from "@/types"
 import { recordManualContribution } from "@/services/api/contributions"
 import { listGroups } from "@/services/api/groups"
 import { triggerPaymentNotification } from "@/lib/notifications"
+import { DateInput } from "@/components/DateInput"
 
 interface AddContributionModalProps {
   onClose: () => void
@@ -269,12 +270,29 @@ export function AddContributionModal({ onClose, onSuccess }: AddContributionModa
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 dark:text-slate-300">
                 Date & Time Received
               </label>
-              <input
-                type="datetime-local"
-                value={paidAt}
-                onChange={(e) => setPaidAt(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs focus:border-emerald-500 focus:outline-hidden focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              />
+              <div className="flex items-center gap-2">
+                <DateInput
+                  value={paidAt ? paidAt.slice(0, 10) : ""}
+                  onChange={(iso) => {
+                    const timePart = paidAt && paidAt.length >= 16 ? paidAt.slice(11, 16) : "00:00"
+                    setPaidAt(iso ? `${iso}T${timePart}` : "")
+                  }}
+                  className="flex-1"
+                  aria-label="Date Received"
+                />
+                <input
+                  type="time"
+                  value={paidAt && paidAt.length >= 16 ? paidAt.slice(11, 16) : ""}
+                  onChange={(e) => {
+                    const now = new Date()
+                    const fallbackDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+                    const datePart = paidAt && paidAt.length >= 10 ? paidAt.slice(0, 10) : fallbackDate
+                    setPaidAt(`${datePart}T${e.target.value || "00:00"}`)
+                  }}
+                  className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 shadow-xs focus:border-emerald-500 focus:outline-hidden focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  aria-label="Time Received"
+                />
+              </div>
             </div>
           </div>
 

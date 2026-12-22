@@ -109,6 +109,7 @@ export function AdvertisementFormDialog({
   const largeInputRef = useRef<HTMLInputElement>(null)
 
   const [saving, setSaving] = useState(false)
+  const [razorpayOpen, setRazorpayOpen] = useState(false)
 
   // Fetch groups
   const loadGroups = useCallback(async () => {
@@ -283,7 +284,13 @@ export function AdvertisementFormDialog({
 
   if (!editing) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && razorpayOpen) return
+          onOpenChange(next)
+        }}
+      >
         <DialogContent className="max-h-[95vh] overflow-y-auto sm:max-w-xl p-6">
           <DialogHeader className="sr-only">
             <DialogTitle>Subscribe Advertisement</DialogTitle>
@@ -294,10 +301,12 @@ export function AdvertisementFormDialog({
           <SubscribeAdvertisementFlow
             active={open}
             onSuccess={() => {
+              setRazorpayOpen(false)
               onSaved()
               onOpenChange(false)
             }}
             onCreatedPending={onSaved}
+            onRazorpayOpenChange={setRazorpayOpen}
           />
         </DialogContent>
       </Dialog>

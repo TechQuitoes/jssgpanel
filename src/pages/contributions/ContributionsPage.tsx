@@ -17,6 +17,7 @@ import {
   Wallet,
 } from "lucide-react"
 import type { ContributionRecord } from "@/types"
+import { formatDateTime } from "@/lib/format"
 import { listContributions } from "@/services/api/contributions"
 import { getReceiptDownloadUrl } from "@/services/api/payments"
 import { getAllGroups } from "@/services/api/groups"
@@ -346,15 +347,7 @@ export default function ContributionsPage() {
                 </tr>
               ) : (
                 filteredContributions.map((item) => {
-                  const dateStr = item.paid_at
-                    ? new Date(item.paid_at).toLocaleDateString("en-IN", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : "N/A"
+                  const dateStr = item.paid_at ? formatDateTime(item.paid_at) : "N/A"
 
                   const isCopied = copiedId === item.id
 

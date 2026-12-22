@@ -35,6 +35,7 @@ import {
 } from "@/services/api/ads"
 import { formatCurrency, formatDate } from "@/lib/format"
 import { loadRazorpayScript } from "@/lib/razorpay"
+import { DateInput } from "@/components/DateInput"
 import { SubscriptionPlanSelector } from "./SubscriptionPlanSelector"
 
 interface RenewAdvertisementDialogProps {
@@ -294,6 +295,7 @@ export function RenewAdvertisementDialog({
         return
       }
     } catch (err: any) {
+      setRazorpayOpen(false)
       toast.error(err?.message || "Failed to renew advertisement. Please try again.")
     } finally {
       setLoading(false)
@@ -360,12 +362,10 @@ export function RenewAdvertisementDialog({
               <Label className="text-xs font-bold uppercase tracking-wider mb-1.5 block">
                 Renewal Start Date <span className="text-destructive">*</span>
               </Label>
-              <Input
-                type="date"
-                required
+              <DateInput
                 value={startDate}
-                onChange={(e) => handleStartDateChange(e.target.value)}
-                className="text-xs font-medium"
+                onChange={handleStartDateChange}
+                aria-label="Renewal Start Date"
               />
             </div>
 
@@ -378,13 +378,12 @@ export function RenewAdvertisementDialog({
                   Auto-calculated
                 </span>
               </div>
-              <Input
-                type="date"
-                required
-                readOnly
-                disabled
+              <DateInput
                 value={endDate}
-                className="text-xs font-bold bg-muted/60 border-emerald-500/50 cursor-not-allowed opacity-90"
+                onChange={() => {}}
+                disabled
+                aria-label="New End Date"
+                className="opacity-90"
               />
             </div>
           </div>

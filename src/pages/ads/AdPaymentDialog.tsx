@@ -46,6 +46,7 @@ export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDia
   const [offlineTxnId, setOfflineTxnId] = useState("")
   const [customAmount, setCustomAmount] = useState("")
   const [loading, setLoading] = useState(false)
+  const [razorpayOpen, setRazorpayOpen] = useState(false)
   const [generatedLink, setGeneratedLink] = useState<string | null>(null)
 
   if (!ad) return null
@@ -95,6 +96,7 @@ export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDia
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
               })
+              setRazorpayOpen(false)
               toast.dismiss()
               triggerPaymentNotification({
                 id: verified.id,
@@ -109,13 +111,26 @@ export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDia
               onPaid(verified)
               onOpenChange(false)
             } catch (err: any) {
+              setRazorpayOpen(false)
               toast.dismiss()
               toast.error(err?.message || "Payment verification failed.")
             }
           },
+          modal: {
+            ondismiss: () => {
+              setRazorpayOpen(false)
+            },
+          },
         }
 
         const rzp = new (window as any).Razorpay(options)
+        rzp.on?.("payment.failed", (response: any) => {
+          setRazorpayOpen(false)
+          toast.error(
+            `Payment failed: ${response?.error?.description || "Transaction declined"}`
+          )
+        })
+        setRazorpayOpen(true)
         rzp.open()
         setLoading(false)
         return
@@ -160,6 +175,7 @@ export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDia
         return
       }
     } catch (err: any) {
+      setRazorpayOpen(false)
       toast.error(err?.message || "Payment processing failed.")
     } finally {
       setLoading(false)
@@ -167,7 +183,13 @@ export function AdPaymentDialog({ open, ad, onOpenChange, onPaid }: AdPaymentDia
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && (loading || razorpayOpen)) return
+        onOpenChange(next)
+      }}
+    >
       <DialogContent className="max-w-md max-h-[95vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2 text-blue-600">

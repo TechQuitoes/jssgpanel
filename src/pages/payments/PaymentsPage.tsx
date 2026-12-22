@@ -33,7 +33,7 @@ import { StatusBadge } from "@/components/StatusBadge"
 import { memoryCache } from "@/lib/cache"
 import { useData } from "@/lib/useData"
 import { downloadCSV } from "@/lib/csv"
-import { formatCurrency } from "@/lib/format"
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/format"
 import { getErrorMessage } from "@/lib/apiClient"
 import { PaymentSettingsTab } from "./PaymentSettingsTab"
 import {
@@ -491,13 +491,7 @@ function GroupReportsTab() {
       return
     }
 
-    const printDate = new Date().toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    })
+    const printDate = formatDateTime(new Date().toISOString())
 
     const rowsHtml = filteredGroups
       .map((g, idx) => {
@@ -989,7 +983,7 @@ function AnnualFeeReceiptsTab() {
                   r.paid_by_name ?? "",
                   r.payment_method ?? "",
                   r.transaction_id ?? r.order_id,
-                  r.paid_at ?? r.created_at,
+                  formatDateTime(r.paid_at ?? r.created_at),
                 ])
               )
             }
@@ -1085,13 +1079,7 @@ function AnnualFeeReceiptsTab() {
                         <div className="text-[11px] uppercase text-muted-foreground">{item.payment_method || "ONLINE"}</div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
-                        {item.paid_at
-                          ? new Date(item.paid_at).toLocaleDateString("en-IN", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                            })
-                          : "—"}
+                        {item.paid_at ? formatDate(item.paid_at) : "—"}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button

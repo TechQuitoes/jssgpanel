@@ -15,6 +15,7 @@ import {
   Settings,
   Sparkles,
 } from "lucide-react"
+import { DateInput } from "@/components/DateInput"
 import { PageHeader } from "@/components/PageHeader"
 import { StatusBadge } from "@/components/StatusBadge"
 import { Badge } from "@/components/ui/badge"
@@ -26,7 +27,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -47,6 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { getErrorMessage } from "@/lib/apiClient"
 import { useAuth } from "@/lib/auth"
+import { formatDate } from "@/lib/format"
 import { useData } from "@/lib/useData"
 import {
   getCelebrationAnniversaries,
@@ -523,11 +524,11 @@ export default function CelebrationsPage() {
             <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
               <div className="flex flex-wrap items-center gap-3">
                 <label className="text-sm font-medium text-[#2B1E16]">Select Date:</label>
-                <Input
-                  type="date"
+                <DateInput
                   value={previewDate}
-                  onChange={(e) => setPreviewDate(e.target.value)}
-                  className="w-44 border-[#E2D7C6]"
+                  onChange={setPreviewDate}
+                  className="w-48"
+                  aria-label="Select celebration preview date"
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -554,7 +555,7 @@ export default function CelebrationsPage() {
           ) : birthdays.length === 0 && anniversaries.length === 0 ? (
             <Card className="border-[#E8DFD1] bg-white">
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                No birthdays or anniversaries found for {previewDate || "today"}.
+                No birthdays or anniversaries found for {previewDate ? formatDate(previewDate) : "today"}.
               </CardContent>
             </Card>
           ) : (
@@ -671,14 +672,14 @@ export default function CelebrationsPage() {
           <Card className="border-[#E8DFD1] bg-white shadow-2xs">
             <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
               <div className="flex flex-wrap items-center gap-3">
-                <Input
-                  type="date"
+                <DateInput
                   value={logDate}
-                  onChange={(e) => {
+                  onChange={(val) => {
                     setLogPage(1)
-                    setLogDate(e.target.value)
+                    setLogDate(val)
                   }}
-                  className="w-44 border-[#E2D7C6]"
+                  className="w-48"
+                  aria-label="Filter wish logs by date"
                 />
                 <Select
                   value={logOccasion}
@@ -752,7 +753,7 @@ export default function CelebrationsPage() {
                   <TableBody>
                     {logs.map((row) => (
                       <TableRow key={row.id}>
-                        <TableCell className="font-mono text-xs">{row.wish_date}</TableCell>
+                        <TableCell className="font-mono text-xs">{formatDate(row.wish_date)}</TableCell>
                         <TableCell className="text-xs font-medium">
                           {formatOccasionLabel(row.occasion)}
                         </TableCell>

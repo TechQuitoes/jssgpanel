@@ -41,6 +41,7 @@ interface SubscribeAdvertisementFlowProps {
   active?: boolean
   onSuccess: () => void
   onCreatedPending?: () => void
+  onRazorpayOpenChange?: (open: boolean) => void
 }
 
 type StepNumber = 1 | 2 | 3
@@ -114,6 +115,7 @@ export function SubscribeAdvertisementFlow({
   active = true,
   onSuccess,
   onCreatedPending,
+  onRazorpayOpenChange,
 }: SubscribeAdvertisementFlowProps) {
   const { user } = useAuth()
   const groupLocked = isGroupAdminRole(user)
@@ -332,7 +334,12 @@ export function SubscribeAdvertisementFlow({
         paymentMethod === "UPI" ? "upi" : paymentMethod === "CARD" ? "card" : "netbanking"
 
       const RazorpayCtor = (
-        window as unknown as { Razorpay: new (opts: Record<string, unknown>) => { open: () => void } }
+        window as unknown as {
+          Razorpay: new (opts: Record<string, unknown>) => {
+            open: () => void
+            on?: (event: string, cb: (response: unknown) => void) => void
+          }
+        }
       ).Razorpay
 
       const rzp = new RazorpayCtor({
@@ -371,9 +378,11 @@ export function SubscribeAdvertisementFlow({
               orderId: response.razorpay_order_id,
               link: "/admin/advertisements",
             })
+            onRazorpayOpenChange?.(false)
             toast.success("Advertisement subscribed and payment verified!")
             onSuccess()
           } catch (verifyErr) {
+            onRazorpayOpenChange?.(false)
             toast.dismiss()
             toast.error(getErrorMessage(verifyErr, "Payment verification failed."))
           } finally {
@@ -382,6 +391,7 @@ export function SubscribeAdvertisementFlow({
         },
         modal: {
           ondismiss: () => {
+            onRazorpayOpenChange?.(false)
             setSubmitting(false)
             toast.info("Payment window closed. Click Pay to try again or pay later from the list.")
             onCreatedPending?.()
@@ -389,8 +399,14 @@ export function SubscribeAdvertisementFlow({
         },
       })
 
+      rzp.on?.("payment.failed", () => {
+        onRazorpayOpenChange?.(false)
+        setSubmitting(false)
+      })
+      onRazorpayOpenChange?.(true)
       rzp.open()
     } catch (submitErr) {
+      onRazorpayOpenChange?.(false)
       toast.error(getErrorMessage(submitErr, "Could not process advertisement."))
       setSubmitting(false)
     }

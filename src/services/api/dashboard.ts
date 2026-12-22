@@ -172,7 +172,7 @@ export async function getDashboardUpcomingEvents(): Promise<DashboardEventItem[]
     return mergedEvents.slice(0, 4).map((evt, idx) => {
       let dateDisplay = "—"
       if (evt.event_date) {
-        dateDisplay = evt.event_date
+        dateDisplay = formatDate(evt.event_date)
       } else if (evt.starts_at) {
         dateDisplay = formatDate(evt.starts_at)
       }

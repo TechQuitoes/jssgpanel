@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 import { translate } from "@/lib/language"
+import { isRazorpayModalOpen, isRazorpayTarget } from "@/lib/razorpay"
 
 function Dialog({
   ...props
@@ -50,10 +51,42 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onPointerDownOutside,
+  onInteractOutside,
+  onFocusOutside,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  // Prevent Radix FocusScope and RemoveScroll from intercepting Razorpay Checkout modal events
+  React.useEffect(() => {
+    const handleFocus = (event: FocusEvent) => {
+      if (
+        isRazorpayTarget(event.target) ||
+        isRazorpayTarget(event.relatedTarget) ||
+        isRazorpayModalOpen()
+      ) {
+        event.stopImmediatePropagation()
+      }
+    }
+    const handleScroll = (event: Event) => {
+      if (isRazorpayTarget(event.target)) {
+        event.stopImmediatePropagation()
+      }
+    }
+    document.addEventListener("focusin", handleFocus, true)
+    document.addEventListener("focusout", handleFocus, true)
+    document.addEventListener("wheel", handleScroll, true)
+    document.addEventListener("touchmove", handleScroll, true)
+    return () => {
+      document.removeEventListener("focusin", handleFocus, true)
+      document.removeEventListener("focusout", handleFocus, true)
+      document.removeEventListener("wheel", handleScroll, true)
+      document.removeEventListener("touchmove", handleScroll, true)
+    }
+  }, [])
+
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -63,6 +96,30 @@ function DialogContent({
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
+        onPointerDownOutside={(event) => {
+          if (isRazorpayTarget(event.target) || isRazorpayModalOpen()) {
+            event.preventDefault()
+          }
+          onPointerDownOutside?.(event)
+        }}
+        onInteractOutside={(event) => {
+          if (isRazorpayTarget(event.target) || isRazorpayModalOpen()) {
+            event.preventDefault()
+          }
+          onInteractOutside?.(event)
+        }}
+        onFocusOutside={(event) => {
+          if (isRazorpayTarget(event.target) || isRazorpayModalOpen()) {
+            event.preventDefault()
+          }
+          onFocusOutside?.(event)
+        }}
+        onEscapeKeyDown={(event) => {
+          if (isRazorpayModalOpen()) {
+            event.preventDefault()
+          }
+          onEscapeKeyDown?.(event)
+        }}
         {...props}
       >
         {children}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Download, Loader2, Printer, X, Heart, ShieldCheck } from "lucide-react"
 import type { ContributionRecord } from "@/types"
 import { getStoredToken } from "@/lib/apiClient"
+import { formatDateTime } from "@/lib/format"
 import { getReceiptDownloadUrl } from "@/services/api/payments"
 
 interface ContributionReceiptModalProps {
@@ -662,21 +663,9 @@ export function ContributionReceiptModal({
   if (!contribution) return null
 
   const formattedDate = contribution.paid_at
-    ? new Date(contribution.paid_at).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
+    ? formatDateTime(contribution.paid_at)
     : contribution.created_at
-    ? new Date(contribution.created_at).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
+    ? formatDateTime(contribution.created_at)
     : "N/A"
 
   const amountInWords = convertNumberToWords(contribution.amount)

@@ -13,10 +13,30 @@ export function formatCompact(amount: number): string {
   return `₹${amount}`
 }
 
+function parseDateSafe(date: string): Date | null {
+  const trimmed = date.trim()
+  if (!trimmed) return null
+  const ddmmyyyy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed)
+  if (ddmmyyyy) {
+    const [, day, month, year] = ddmmyyyy
+    const parsed = new Date(Number(year), Number(month) - 1, Number(day))
+    if (
+      parsed.getFullYear() === Number(year) &&
+      parsed.getMonth() === Number(month) - 1 &&
+      parsed.getDate() === Number(day)
+    ) {
+      return parsed
+    }
+    return null
+  }
+  const d = new Date(trimmed.length === 10 && /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T00:00:00` : trimmed)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
 export function formatDate(date: string): string {
   if (!date) return "—"
-  const d = new Date(date.length === 10 ? `${date}T00:00:00` : date)
-  if (Number.isNaN(d.getTime())) return date
+  const d = parseDateSafe(date)
+  if (!d) return date
   const day = String(d.getDate()).padStart(2, "0")
   const month = String(d.getMonth() + 1).padStart(2, "0")
   const year = d.getFullYear()
@@ -25,8 +45,8 @@ export function formatDate(date: string): string {
 
 export function formatDateTime(date: string): string {
   if (!date) return "—"
-  const d = new Date(date.length === 10 ? `${date}T00:00:00` : date)
-  if (Number.isNaN(d.getTime())) return date
+  const d = parseDateSafe(date)
+  if (!d) return date
   const day = String(d.getDate()).padStart(2, "0")
   const month = String(d.getMonth() + 1).padStart(2, "0")
   const year = d.getFullYear()
