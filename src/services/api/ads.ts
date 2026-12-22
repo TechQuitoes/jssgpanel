@@ -15,6 +15,7 @@ import type {
   AdvertisementPaymentOrderResult,
   AdvertisementPaymentVerifyInput,
   AdvertisementRenewInput,
+  AdvertisementRenewResult,
   AdvertisementSummary,
   AdvertisementUpdateInput,
   ApiEnvelope,
@@ -435,15 +436,33 @@ export async function approveAdvertisement(
 }
 
 /**
- * Renew an advertisement subscription:
+ * Renew an advertisement subscription (supports both legacy Advertisement and AdvertisementSubmitResponse):
  * POST /api/v1/advertisements/{id}/renew
  */
+export async function initiateAdRenewal(
+  id: string,
+  input: AdvertisementRenewInput
+): Promise<AdvertisementRenewResult> {
+  const res = await adsApi.post<ApiEnvelope<Advertisement | AdvertisementRenewResult>>(
+    `/${id}/renew`,
+    input
+  )
+  const payload = res.data?.data as Advertisement | AdvertisementRenewResult | undefined
+  if (payload && typeof payload === "object" && "advertisement" in payload && payload.advertisement) {
+    return payload
+  }
+  return {
+    advertisement: (payload as Advertisement) ?? (res.data as unknown as Advertisement),
+    payment_required: false,
+  }
+}
+
 export async function renewAdvertisement(
   id: string,
   input: AdvertisementRenewInput
 ): Promise<Advertisement> {
-  const res = await adsApi.post<ApiEnvelope<Advertisement>>(`/${id}/renew`, input)
-  return res.data?.data ?? (res.data as unknown as Advertisement)
+  const result = await initiateAdRenewal(id, input)
+  return result.advertisement
 }
 
 /**
@@ -480,9 +499,13 @@ export async function verifyAdPayment(
  * POST /api/v1/advertisements/{id}/payment/link
  */
 export async function createAdPaymentLink(
-  id: string
+  id: string,
+  input?: { amount?: number; subscription_months?: number }
 ): Promise<AdvertisementPaymentLinkResult> {
-  const res = await adsApi.post<ApiEnvelope<AdvertisementPaymentLinkResult>>(`/${id}/payment/link`)
+  const res = await adsApi.post<ApiEnvelope<AdvertisementPaymentLinkResult>>(
+    `/${id}/payment/link`,
+    input ?? undefined
+  )
   return res.data?.data!
 }
 

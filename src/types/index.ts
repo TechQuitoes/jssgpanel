@@ -918,12 +918,22 @@ export interface AdvertisementUpdateInput {
 }
 
 export interface AdvertisementRenewInput {
+  plan_id?: string
   subscription_months: number
+  amount?: number
   start_date?: string
   end_date?: string
   payment_method?: string
   payment_status?: string
   transaction_id?: string
+}
+
+export interface AdvertisementRenewResult {
+  advertisement: Advertisement
+  payment_mode?: string
+  payment_required?: boolean
+  payment_status?: string
+  payment?: AdvertisementPaymentOrderResult | null
 }
 
 export interface AdvertisementPaymentOrderResult {
