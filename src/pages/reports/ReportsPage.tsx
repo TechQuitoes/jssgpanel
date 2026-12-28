@@ -46,17 +46,17 @@ export default function ReportsPage() {
         description="Access community data, directories and administrative reports"
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
         <ReportCardLink icon={<FileText className="size-4" />} title="Member Directory" description="All registered members with contact details" target="directory" />
         <ReportCardLink icon={<Landmark className="size-4" />} title="Group Summary" description="Members, post holders and activity per group" target="groups" />
         <ReportCardLink icon={<ReceiptText className="size-4" />} title="Outstanding Fees" description="Fee collection status across all groups" target="fees" />
       </div>
 
       <Tabs defaultValue="directory">
-        <TabsList>
-          <TabsTrigger value="directory">Member Directory</TabsTrigger>
-          <TabsTrigger value="groups">Group Summary</TabsTrigger>
-          <TabsTrigger value="fees">Outstanding Fees</TabsTrigger>
+        <TabsList className="no-scrollbar flex w-full max-w-full justify-start overflow-x-auto sm:inline-flex sm:w-fit">
+          <TabsTrigger value="directory" className="shrink-0">Member Directory</TabsTrigger>
+          <TabsTrigger value="groups" className="shrink-0">Group Summary</TabsTrigger>
+          <TabsTrigger value="fees" className="shrink-0">Outstanding Fees</TabsTrigger>
         </TabsList>
 
         <TabsContent value="directory" className="pt-4">

@@ -76,6 +76,11 @@ type ConfirmAction =
     }
   | { kind: "remove_members_bulk"; members: GroupMember[]; adminNames: string[] }
 
+const SEARCH_ICON_CLASS =
+  "pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-black/70"
+const SEARCH_INPUT_CLASS =
+  "border-[#C5A059]/80 bg-white pl-8 text-black shadow-xs placeholder:text-neutral-500 focus-visible:border-[#3D2B1F] focus-visible:ring-[#C5A059]/35"
+
 async function getAllGroupMembers(groupId: string): Promise<GroupMemberListResult> {
   const first = await getGroupMembers(groupId, { page: 1, pageSize: 100 })
   if (first.totalPages <= 1) return first
@@ -881,18 +886,30 @@ export function GroupMembersDialog({
                 onValueChange={(v) => setActiveTab(v as GroupMembersTab)}
                 className="flex min-h-0 flex-1 flex-col gap-3"
               >
-                <TabsList className="w-full sm:w-fit">
-                  <TabsTrigger value="members" className="gap-1.5">
+                <TabsList className="inline-flex h-10 w-full rounded-xl border border-[#3D2B1F] bg-[#3D2B1F] p-1 shadow-sm sm:w-fit">
+                  <TabsTrigger
+                    value="members"
+                    className="group/tab gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-white/85 hover:text-white data-[state=active]:bg-white data-[state=active]:text-[#2B1E16] data-[state=active]:shadow-sm"
+                  >
                     Members & Roles
-                    <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
+                    <Badge
+                      variant="secondary"
+                      className="bg-white/20 px-1.5 py-0 text-[11px] text-white group-data-[state=active]/tab:bg-[#3D2B1F] group-data-[state=active]/tab:text-white"
+                    >
                       {groupMembers.length}
                     </Badge>
                   </TabsTrigger>
-                  <TabsTrigger value="add" className="gap-1.5">
+                  <TabsTrigger
+                    value="add"
+                    className="group/tab gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-white/85 hover:text-white data-[state=active]:bg-white data-[state=active]:text-[#2B1E16] data-[state=active]:shadow-sm"
+                  >
                     <UserPlus className="size-3.5" />
                     Add Members
                     {selectedToAdd.size > 0 && (
-                      <Badge variant="default" className="px-1.5 py-0 text-[11px]">
+                      <Badge
+                        variant="default"
+                        className="bg-[#C5A059] px-1.5 py-0 text-[11px] text-[#2B1E16]"
+                      >
                         {selectedToAdd.size}
                       </Badge>
                     )}
@@ -1004,12 +1021,12 @@ export function GroupMembersDialog({
                     </div>
 
                     <div className="relative">
-                      <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Search className={SEARCH_ICON_CLASS} />
                       <Input
                         value={memberSearch}
                         onChange={(e) => setMemberSearch(e.target.value)}
                         placeholder="Search name, phone, email, membership no…"
-                        className="pl-8"
+                        className={SEARCH_INPUT_CLASS}
                       />
                     </div>
 
@@ -1213,12 +1230,12 @@ export function GroupMembersDialog({
                   </div>
 
                   <div className="relative">
-                    <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className={SEARCH_ICON_CLASS} />
                     <Input
                       value={addSearchInput}
                       onChange={(e) => setAddSearchInput(e.target.value)}
                       placeholder="Search any member by name, phone, email, membership no…"
-                      className="pl-8"
+                      className={SEARCH_INPUT_CLASS}
                     />
                   </div>
 
@@ -1282,7 +1299,7 @@ export function GroupMembersDialog({
                   </div>
 
                   {/* Sticky Add Selected Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4DDD0] bg-[#FAF6EE] px-3 py-2">
                     <div className="flex items-center gap-3">
                       <label className="flex cursor-pointer items-center gap-2 text-sm">
                         <Checkbox
@@ -1312,6 +1329,11 @@ export function GroupMembersDialog({
                       size="sm"
                       onClick={addSelected}
                       disabled={selectedToAdd.size === 0 || addingBulk}
+                      className={
+                        selectedToAdd.size > 0
+                          ? "bg-[#3D2B1F] font-semibold text-white shadow-sm ring-2 ring-[#C5A059] hover:bg-[#2B1E16]"
+                          : "bg-[#3D2B1F] font-semibold text-white shadow-sm disabled:bg-[#3D2B1F]/75 disabled:text-white/95 disabled:opacity-100"
+                      }
                     >
                       {addingBulk ? <Loader2 className="animate-spin" /> : <UserPlus />}
                       Add selected{selectedToAdd.size > 0 ? ` (${selectedToAdd.size})` : ""}

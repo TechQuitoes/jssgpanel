@@ -124,7 +124,7 @@ export default function JainTirthsPage() {
     },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (t) => (
@@ -159,7 +159,7 @@ export default function JainTirthsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
         <SummaryMini
           icon={<Landmark className="size-4" />}
           label="Total Jain Tirths"

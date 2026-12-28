@@ -78,16 +78,22 @@ interface SummaryMiniProps {
   tone: string
 }
 
-function SummaryMini({ icon, label, value, tone }: SummaryMiniProps) {
+function SummaryMini({
+  icon,
+  label,
+  value,
+  tone,
+  className = "",
+}: SummaryMiniProps & { className?: string }) {
   return (
-    <Card className="overflow-hidden border-border/80">
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>
+    <Card className={`overflow-hidden border-border/80 ${className}`}>
+      <CardContent className="flex items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+        <div className={`flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>
           {icon}
         </div>
         <div className="min-w-0">
-          <p className="truncate text-xs text-muted-foreground">{label}</p>
-          <p className="text-xl font-semibold tracking-tight">{value}</p>
+          <p className="truncate text-[11px] sm:text-xs text-muted-foreground">{label}</p>
+          <p className="truncate text-lg sm:text-xl font-semibold tracking-tight">{value}</p>
         </div>
       </CardContent>
     </Card>
@@ -436,7 +442,7 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
     },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (a) => (
@@ -513,7 +519,7 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
         <SummaryMini
           icon={<Megaphone className="size-4" />}
           label="Total Guest Ads"
@@ -543,6 +549,7 @@ export function GuestAdvertisementsTab({ onPendingCountChange }: GuestAdvertisem
           label="Guest Ad Revenue"
           value={formatCurrency(summary?.total_revenue ?? 0)}
           tone="text-blue-600 bg-blue-500/10"
+          className="col-span-2 sm:col-span-1"
         />
       </div>
 

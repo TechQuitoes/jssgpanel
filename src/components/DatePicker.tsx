@@ -588,7 +588,7 @@ export function DatePicker({
         placeholder={placeholder}
         inputMode="numeric"
         autoComplete="off"
-        className="w-full bg-background font-mono text-sm tracking-wide"
+        className="w-full border-[#C5A059]/70 bg-white font-mono text-sm tracking-wide text-black placeholder:text-neutral-500"
         onChange={(e) => handleTextInput(e.target.value)}
         onBlur={handleBlur}
         aria-label={ariaLabel}

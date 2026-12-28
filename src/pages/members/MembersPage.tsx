@@ -2,13 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { getErrorMessage } from "@/lib/apiClient"
 import {
-  BadgeCheck,
+  Clock,
   Eye,
   Flag,
   FlagOff,
   KeyRound,
-  Lock,
-  LogIn,
   Pencil,
   Plus,
   RefreshCw,
@@ -16,7 +14,6 @@ import {
   Users,
 } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { DataTable, type Column } from "@/components/DataTable"
@@ -24,6 +21,7 @@ import { PageHeader } from "@/components/PageHeader"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { StatusBadge } from "@/components/StatusBadge"
 import { useData } from "@/lib/useData"
+import { memoryCache } from "@/lib/cache"
 import { useLanguage } from "@/lib/language"
 import { initials } from "@/lib/format"
 import type { MemberRecord } from "@/types"
@@ -86,7 +84,13 @@ export default function MembersPage() {
   const [busy, setBusy] = useState(false)
 
   const signedIn = user !== null
-  const refresh = () => setVersion((v) => v + 1)
+  const refreshing = list.loading || counts.loading
+  const refresh = () => {
+    memoryCache.invalidate("members")
+    memoryCache.invalidate("groups")
+    memoryCache.invalidate("locations")
+    setVersion((v) => v + 1)
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -222,12 +226,18 @@ export default function MembersPage() {
     },
     {
       id: "actions",
-      header: "",
+      header: t("Action"),
       className: "text-right",
       headClassName: "text-right",
       cell: (m) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="icon-xs" onClick={() => viewMember(m)} aria-label={t("View")}>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => viewMember(m)}
+            aria-label={t("View")}
+            title={t("View")}
+          >
             <Eye />
           </Button>
           <Button
@@ -244,6 +254,7 @@ export default function MembersPage() {
             size="icon-xs"
             onClick={() => (signedIn ? openEdit(m) : requireSignIn())}
             aria-label={t("Edit")}
+            title={t("Edit")}
           >
             <Pencil />
           </Button>
@@ -253,6 +264,7 @@ export default function MembersPage() {
             className="text-destructive hover:text-destructive"
             onClick={() => (signedIn ? setDeleting(m) : requireSignIn())}
             aria-label={t("Delete")}
+            title={t("Delete")}
           >
             <Trash2 />
           </Button>
@@ -279,8 +291,8 @@ export default function MembersPage() {
         description={t("Browse the JSSG member directory and manage member records")}
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={refresh}>
-              <RefreshCw />
+            <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>
+              <RefreshCw className={refreshing ? "animate-spin" : undefined} />
               {t("Refresh")}
             </Button>
             <Button onClick={signedIn ? openCreate : requireSignIn}>
@@ -289,52 +301,41 @@ export default function MembersPage() {
             </Button>
           </>
         }
-        meta={
-          user ? (
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
-              <Badge variant="outline" className="gap-1.5">
-                <BadgeCheck className="size-3 text-emerald-600" />
-                {user.full_name}
-                {user.role ? ` · ${user.role.name}` : ""}
-              </Badge>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
-              <Badge variant="outline" className="gap-1.5">
-                <Lock className="size-3" />
-                {t("Read-only")}
-              </Badge>
-              <Button variant="ghost" size="xs" onClick={() => setSignInOpen(true)}>
-                <LogIn />
-                {t("Sign in to manage members")}
-              </Button>
-            </div>
-          )
-        }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
         <Card size="sm">
-          <CardContent className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <CardContent className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Users className="size-[18px]" />
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground">
+            <div className="min-w-0">
+              <p className="truncate text-[11px] sm:text-xs text-muted-foreground">
                 {query || groupId ? t("Members found") : t("Total members")}
               </p>
-              <p className="font-heading text-xl font-semibold">{list.data ? list.data.total : "…"}</p>
+              <p className="font-heading text-lg sm:text-xl font-semibold">{list.data ? list.data.total : "…"}</p>
             </div>
           </CardContent>
         </Card>
         <Card size="sm">
-          <CardContent className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
+          <CardContent className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
               <Users className="size-[18px]" />
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground">{t("Approved members")}</p>
-              <p className="font-heading text-xl font-semibold">{counts.data ? counts.data.approved : "…"}</p>
+            <div className="min-w-0">
+              <p className="truncate text-[11px] sm:text-xs text-muted-foreground">{t("Approved members")}</p>
+              <p className="font-heading text-lg sm:text-xl font-semibold">{counts.data ? counts.data.approved : "…"}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card size="sm" className="col-span-2 sm:col-span-1">
+          <CardContent className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
+              <Clock className="size-[18px]" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[11px] sm:text-xs text-muted-foreground">{t("Pending Approval")}</p>
+              <p className="font-heading text-lg sm:text-xl font-semibold">{counts.data ? counts.data.pending : "…"}</p>
             </div>
           </CardContent>
         </Card>

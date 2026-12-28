@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
   Bell,
@@ -15,7 +15,9 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { useAuth } from "@/lib/auth"
 import { useAppNotifications } from "@/lib/notifications"
+import { isSuperAdminRole } from "@/services/api/session"
 import { formatCurrency } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/lib/format"
@@ -44,6 +46,8 @@ function formatTimeAgo(isoString: string): string {
 
 export function NotificationPopover() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const isSuperAdmin = isSuperAdminRole(user)
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState<"all" | AppNotificationCategory>("all")
   const [desktopPerm, setDesktopPerm] = useState(getDesktopNotificationPermission)
@@ -57,11 +61,21 @@ export function NotificationPopover() {
     markAllAsRead,
     removeNotification,
     clearAll,
+    refreshNotifications,
   } = useAppNotifications()
 
+  const activeFilter: "all" | AppNotificationCategory =
+    !isSuperAdmin && filter === "ad_payment" ? "all" : filter
+
+  useEffect(() => {
+    if (open) {
+      void refreshNotifications()
+    }
+  }, [open, refreshNotifications])
+
   const filteredNotifications = notifications.filter((item) => {
-    if (filter === "all") return true
-    return item.category === filter
+    if (activeFilter === "all") return true
+    return item.category === activeFilter
   })
 
   const handleItemClick = (item: AppNotificationItem) => {
@@ -185,7 +199,7 @@ export function NotificationPopover() {
             onClick={() => setFilter("all")}
             className={cn(
               "px-2.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors",
-              filter === "all"
+              activeFilter === "all"
                 ? "bg-[#3D2B1F] text-white shadow-xs"
                 : "text-muted-foreground hover:bg-[#FAF6EE] hover:text-[#2B1E16]"
             )}
@@ -197,7 +211,7 @@ export function NotificationPopover() {
             onClick={() => setFilter("contribution")}
             className={cn(
               "px-2.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors",
-              filter === "contribution"
+              activeFilter === "contribution"
                 ? "bg-emerald-700 text-white shadow-xs"
                 : "text-muted-foreground hover:bg-emerald-50 hover:text-emerald-800"
             )}
@@ -209,25 +223,27 @@ export function NotificationPopover() {
             onClick={() => setFilter("group_payment")}
             className={cn(
               "px-2.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors",
-              filter === "group_payment"
+              activeFilter === "group_payment"
                 ? "bg-amber-800 text-white shadow-xs"
                 : "text-muted-foreground hover:bg-amber-50 hover:text-amber-900"
             )}
           >
             Group Payments
           </button>
-          <button
-            type="button"
-            onClick={() => setFilter("ad_payment")}
-            className={cn(
-              "px-2.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors",
-              filter === "ad_payment"
-                ? "bg-sky-700 text-white shadow-xs"
-                : "text-muted-foreground hover:bg-sky-50 hover:text-sky-800"
-            )}
-          >
-            Ads
-          </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setFilter("ad_payment")}
+              className={cn(
+                "px-2.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors",
+                activeFilter === "ad_payment"
+                  ? "bg-sky-700 text-white shadow-xs"
+                  : "text-muted-foreground hover:bg-sky-50 hover:text-sky-800"
+              )}
+            >
+              Ads
+            </button>
+          )}
         </div>
 
         {/* Browser permission banner if not granted */}
@@ -320,8 +336,9 @@ export function NotificationPopover() {
                       e.stopPropagation()
                       removeNotification(item.id)
                     }}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-rose-600 transition-opacity rounded mt-auto"
-                    title="Remove notification"
+                    className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 p-1 text-muted-foreground hover:text-rose-600 transition-opacity rounded mt-auto cursor-pointer"
+                    title="Delete notification"
+                    aria-label="Delete notification"
                   >
                     <Trash2 className="size-3" />
                   </button>
@@ -359,8 +376,9 @@ export function NotificationPopover() {
 
           {notifications.length > 0 && (
             <button
-              onClick={clearAll}
-              className="text-muted-foreground hover:text-rose-600 font-medium transition-colors"
+              type="button"
+              onClick={() => clearAll()}
+              className="text-muted-foreground hover:text-rose-600 font-medium transition-colors cursor-pointer"
             >
               Clear all
             </button>

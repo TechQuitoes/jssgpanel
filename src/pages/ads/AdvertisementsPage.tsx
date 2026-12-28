@@ -93,16 +93,22 @@ interface SummaryMiniProps {
   tone: string
 }
 
-function SummaryMini({ icon, label, value, tone }: SummaryMiniProps) {
+function SummaryMini({
+  icon,
+  label,
+  value,
+  tone,
+  className = "",
+}: SummaryMiniProps & { className?: string }) {
   return (
-    <Card className="overflow-hidden border-border/80">
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>
+    <Card className={`overflow-hidden border-border/80 ${className}`}>
+      <CardContent className="flex items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+        <div className={`flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>
           {icon}
         </div>
         <div className="min-w-0">
-          <p className="truncate text-xs text-muted-foreground">{label}</p>
-          <p className="text-xl font-semibold tracking-tight">{value}</p>
+          <p className="truncate text-[11px] sm:text-xs text-muted-foreground">{label}</p>
+          <p className="truncate text-lg sm:text-xl font-semibold tracking-tight">{value}</p>
         </div>
       </CardContent>
     </Card>
@@ -492,7 +498,7 @@ export default function AdvertisementsPage() {
     },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (a) => (
@@ -583,11 +589,17 @@ export default function AdvertisementsPage() {
           onValueChange={(val) => handleTabChange(val as "group" | "guest" | "receipts")}
           className="w-full"
         >
-          <TabsList className="inline-flex h-10 bg-muted/70 p-1 rounded-xl border border-border/70">
-            <TabsTrigger value="group" className="rounded-lg px-4 text-xs font-semibold">
+          <TabsList className="no-scrollbar flex h-10 w-full max-w-full justify-start overflow-x-auto rounded-xl border border-[#3D2B1F] bg-[#3D2B1F] p-1 shadow-sm sm:inline-flex sm:w-fit">
+            <TabsTrigger
+              value="group"
+              className="shrink-0 rounded-lg px-3 sm:px-4 text-xs font-semibold text-white/80 hover:text-white data-[state=active]:bg-white data-[state=active]:text-black data-[state=active]:shadow-sm"
+            >
               Group Advertisements
             </TabsTrigger>
-            <TabsTrigger value="guest" className="rounded-lg px-4 text-xs font-semibold gap-2">
+            <TabsTrigger
+              value="guest"
+              className="shrink-0 rounded-lg px-3 sm:px-4 text-xs font-semibold gap-2 text-white/80 hover:text-white data-[state=active]:bg-white data-[state=active]:text-black data-[state=active]:shadow-sm"
+            >
               <span>Guest Adv & Payments</span>
               {guestPendingCount > 0 && (
                 <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
@@ -595,7 +607,10 @@ export default function AdvertisementsPage() {
                 </span>
               )}
             </TabsTrigger>
-            <TabsTrigger value="receipts" className="rounded-lg px-4 text-xs font-semibold">
+            <TabsTrigger
+              value="receipts"
+              className="shrink-0 rounded-lg px-3 sm:px-4 text-xs font-semibold text-white/80 hover:text-white data-[state=active]:bg-white data-[state=active]:text-black data-[state=active]:shadow-sm"
+            >
               Ad Receipts
             </TabsTrigger>
           </TabsList>
@@ -609,7 +624,7 @@ export default function AdvertisementsPage() {
       ) : (
         <>
           {/* Summary Mini Cards Row matching other management pages */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
         <SummaryMini
           icon={<Megaphone className="size-4" />}
           label="Total ads"
@@ -639,6 +654,7 @@ export default function AdvertisementsPage() {
           label="Ad Revenue"
           value={formatCurrency(totalRevenue)}
           tone="text-blue-600 bg-blue-500/10"
+          className="col-span-2 sm:col-span-1"
         />
       </div>
 
@@ -974,7 +990,7 @@ function AdReceiptsTab() {
     },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (r) => (

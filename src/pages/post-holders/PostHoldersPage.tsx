@@ -373,7 +373,7 @@ export default function PostHoldersPage() {
     },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (t) => (

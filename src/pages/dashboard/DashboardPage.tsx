@@ -9,13 +9,14 @@ import {
   CalendarPlus,
   Check,
   FileText,
+  IndianRupee,
   Megaphone,
   RefreshCw,
   Trash2,
   User,
-  UserCheck,
   UserPlus,
   Users,
+  Wallet,
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -23,6 +24,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { StatusBadge } from "@/components/StatusBadge"
 import { StatCard } from "@/components/StatCard"
 import {
+  getDashboardGroupSummary,
+  getDashboardPendingPayments,
   getDashboardStats,
   getRecentDashboardActivities,
 } from "@/services/api/dashboard"
@@ -30,24 +33,18 @@ import { approveGuest, deleteGuest, getGuests } from "@/services/api/guests"
 import { getMembers, removeMember, setMemberStatus } from "@/services/api/members"
 import { useData } from "@/lib/useData"
 import { getErrorMessage } from "@/lib/apiClient"
-import { initials } from "@/lib/format"
+import { formatCurrency, initials } from "@/lib/format"
 import DashboardBanner from "@/components/DashboardBanner"
-import { LotusIcon } from "@/components/LotusIcon"
+import { GroupStatusCard } from "./GroupStatusCard"
+import { PendingPaymentsCard } from "./PendingPaymentsCard"
 import {
   PendingApprovalsDialog,
   type ApprovalTabMode,
 } from "./PendingApprovalsDialog"
 import type { DashboardActivity, GuestRecord, MemberRecord } from "@/types"
 
-// Fallback recent activities matching the 4 categories
+// Fallback recent activities matching the 3 modules
 const DEFAULT_ACTIVITIES: DashboardActivity[] = [
-  {
-    id: "act-1",
-    title: "New member registered",
-    detail: "Rahul Shah",
-    time: "2 hours ago",
-    type: "member",
-  },
   {
     id: "act-2",
     title: "Event created",
@@ -114,6 +111,12 @@ export default function DashboardPage() {
   })
   const activities = useData(useCallback(() => getRecentDashboardActivities(), []), 0, {
     key: "dashboard:activities",
+  })
+  const groupSummary = useData(useCallback(() => getDashboardGroupSummary(), []), 0, {
+    key: "dashboard:group-summary",
+  })
+  const pendingPayments = useData(useCallback(() => getDashboardPendingPayments(), []), 0, {
+    key: "dashboard:pending-payments",
   })
 
   // Pending Approvals Card State (Guest + Member tabs)
@@ -259,7 +262,7 @@ export default function DashboardPage() {
       <DashboardBanner />
 
       {/* Row of 4 Stat Cards */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
         <StatCard
           icon={Users}
           label="Total Members"
@@ -272,36 +275,8 @@ export default function DashboardPage() {
           }
           trend="12%"
           trendLabel="vs. last month"
-          iconBg="bg-amber-100/80"
-          iconColor="text-amber-800"
-        />
-        <StatCard
-          icon={UserCheck}
-          label="Pending Guests"
-          value={
-            guestLoading && pendingCount === null
-              ? "..."
-              : String(pendingCount ?? 0)
-          }
-          trend={pendingCount && pendingCount > 0 ? "Requires review" : undefined}
-          trendLabel={pendingCount && pendingCount > 0 ? "" : undefined}
-          iconBg="bg-purple-100/80"
-          iconColor="text-purple-700"
-        />
-        <StatCard
-          icon={Megaphone}
-          label="Total Advertisements"
-          value={
-            stats.data?.totalAdvertisements !== undefined
-              ? String(stats.data.totalAdvertisements)
-              : stats.loading
-                ? "..."
-                : "0"
-          }
-          trend="20%"
-          trendLabel="vs. last month"
-          iconBg="bg-emerald-100/80"
-          iconColor="text-emerald-700"
+          iconBg="bg-indigo-100/80"
+          iconColor="text-indigo-600"
         />
         <StatCard
           icon={Building2}
@@ -309,8 +284,8 @@ export default function DashboardPage() {
           value={
             stats.data?.totalGroups !== undefined
               ? String(stats.data.totalGroups)
-              : stats.data?.activeGroups !== undefined
-                ? String(stats.data.activeGroups)
+              : groupSummary.data?.total !== undefined
+                ? String(groupSummary.data.total)
                 : stats.loading
                   ? "..."
                   : "0"
@@ -318,15 +293,36 @@ export default function DashboardPage() {
           trend="8%"
           trendLabel="vs. last month"
           iconBg="bg-blue-100/80"
-          iconColor="text-blue-700"
+          iconColor="text-blue-600"
+        />
+        <StatCard
+          icon={IndianRupee}
+          label="Total Collections"
+          value={
+            stats.loading && !stats.data
+              ? "..."
+              : formatCurrency(stats.data?.collectedThisYear ?? 0)
+          }
+          iconBg="bg-emerald-100/80"
+          iconColor="text-emerald-600"
+        />
+        <StatCard
+          icon={Wallet}
+          label="Outstanding Dues"
+          value={
+            stats.loading && !stats.data
+              ? "..."
+              : formatCurrency(stats.data?.outstandingFees ?? 0)
+          }
+          iconBg="bg-orange-100/80"
+          iconColor="text-orange-600"
         />
       </section>
 
-      {/* Main Grid: Left Column (Pending Approvals) + Right Column (Activities & Quick Links) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column: Pending Approvals Table with Guest & Member Tabs (7 of 12 cols) */}
+      {/* Row 1: Pending Approvals (Left) + Pending Payments (Right) — equal height */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
         <div className="lg:col-span-7">
-          <div className="rounded-2xl border border-[#E8DFD1] bg-white p-5 sm:p-6 shadow-[0_2px_10px_rgba(43,30,22,0.03)] h-full flex flex-col justify-between">
+          <div className="h-full rounded-2xl border border-[#E8DFD1] bg-white p-4 sm:p-6 shadow-[0_2px_10px_rgba(43,30,22,0.03)] flex flex-col justify-between">
             <div>
               {/* Header with Tabs */}
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#F0EAE1]">
@@ -537,7 +533,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setSeeMoreOpen(true)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C6D46] hover:text-[#3D2B1F] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline cursor-pointer"
               >
                 <span>See more</span>
                 <ArrowRight className="size-3.5" />
@@ -546,17 +542,24 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Right Column: Recent Activities + Quick Links (5 of 12 cols) */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Recent Activities Card */}
-          <div className="rounded-2xl border border-[#E8DFD1] bg-white p-5 sm:p-6 shadow-[0_2px_10px_rgba(43,30,22,0.03)]">
+        <div className="lg:col-span-5">
+          <PendingPaymentsCard data={pendingPayments.data} loading={pendingPayments.loading} />
+        </div>
+      </div>
+
+      {/* Row 2: Group Status + Recent Activities + Quick Links (3 equal-height cards) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-stretch">
+        <GroupStatusCard data={groupSummary.data} loading={groupSummary.loading} />
+
+        {/* Recent Activities Card */}
+        <div className="flex h-full flex-col rounded-2xl border border-[#E8DFD1] bg-white p-4 sm:p-6 shadow-[0_2px_10px_rgba(43,30,22,0.03)]">
             <div className="flex items-center justify-between pb-3 border-b border-[#F0EAE1]">
               <h2 className="font-serif-display text-base font-bold tracking-tight text-[#2B1E16]">
                 Recent Activities
               </h2>
               <Link
                 to="/admin/members"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C6D46] hover:text-[#3D2B1F] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline"
               >
                 View all <ArrowRight className="size-3.5" />
               </Link>
@@ -564,7 +567,7 @@ export default function DashboardPage() {
 
             <div className="divide-y divide-[#F6F1EA] pt-1">
               {activities.loading && displayActivities.length === 0 ? (
-                Array.from({ length: 4 }).map((_, i) => (
+                Array.from({ length: 3 }).map((_, i) => (
                   <div key={i} className="flex items-center justify-between py-3 gap-3 animate-pulse">
                     <div className="flex items-center gap-3">
                       <div className="size-8 rounded-full bg-slate-200" />
@@ -613,8 +616,8 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Quick Links Card */}
-          <div className="rounded-2xl border border-[#E8DFD1] bg-white p-5 sm:p-6 shadow-[0_2px_10px_rgba(43,30,22,0.03)]">
+          {/* Quick Links Card (Last) */}
+          <div className="flex h-full flex-col rounded-2xl border border-[#E8DFD1] bg-white p-4 sm:p-6 shadow-[0_2px_10px_rgba(43,30,22,0.03)]">
             <div className="pb-3 border-b border-[#F0EAE1]">
               <h2 className="font-serif-display text-base font-bold tracking-tight text-[#2B1E16]">
                 Quick Links
@@ -626,7 +629,7 @@ export default function DashboardPage() {
                 to="/admin/members"
                 className="flex items-center gap-2.5 rounded-xl border border-[#E8DFD1] bg-[#FAF8F5] p-3 text-xs font-medium text-[#2B1E16] transition-all hover:bg-[#F2ECE0] hover:border-[#D0C2AE] shadow-2xs"
               >
-                <UserPlus className="size-4 text-[#8C6D46]" />
+                <UserPlus className="size-4 shrink-0 text-[#8C6D46]" />
                 <span className="truncate">Add Member</span>
               </Link>
 
@@ -634,7 +637,7 @@ export default function DashboardPage() {
                 to="/admin/events"
                 className="flex items-center gap-2.5 rounded-xl border border-[#E8DFD1] bg-[#FAF8F5] p-3 text-xs font-medium text-[#2B1E16] transition-all hover:bg-[#F2ECE0] hover:border-[#D0C2AE] shadow-2xs"
               >
-                <CalendarPlus className="size-4 text-[#8C6D46]" />
+                <CalendarPlus className="size-4 shrink-0 text-[#8C6D46]" />
                 <span className="truncate">Create Event</span>
               </Link>
 
@@ -642,7 +645,7 @@ export default function DashboardPage() {
                 to="/admin/advertisements"
                 className="flex items-center gap-2.5 rounded-xl border border-[#E8DFD1] bg-[#FAF8F5] p-3 text-xs font-medium text-[#2B1E16] transition-all hover:bg-[#F2ECE0] hover:border-[#D0C2AE] shadow-2xs"
               >
-                <Megaphone className="size-4 text-[#8C6D46]" />
+                <Megaphone className="size-4 shrink-0 text-[#8C6D46]" />
                 <span className="truncate">Post Advertisement</span>
               </Link>
 
@@ -650,18 +653,11 @@ export default function DashboardPage() {
                 to="/admin/reports"
                 className="flex items-center gap-2.5 rounded-xl border border-[#E8DFD1] bg-[#FAF8F5] p-3 text-xs font-medium text-[#2B1E16] transition-all hover:bg-[#F2ECE0] hover:border-[#D0C2AE] shadow-2xs"
               >
-                <FileText className="size-4 text-[#8C6D46]" />
+                <FileText className="size-4 shrink-0 text-[#8C6D46]" />
                 <span className="truncate">View Reports</span>
               </Link>
             </div>
-
-            {/* Bottom Footer inside Quick Links */}
-            <div className="pt-4 flex items-center justify-center gap-1.5 text-xs text-[#A08B77] select-none">
-              <LotusIcon className="size-3.5 text-[#C5A059]" />
-              <span className="font-serif-display text-[11px] tracking-wide">Jai Jinendra</span>
-            </div>
           </div>
-        </div>
       </div>
 
       {/* Full List Modal for Active Tab (Guest or Member) */}

@@ -16,7 +16,6 @@ import { getErrorMessage } from "@/lib/apiClient"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -303,6 +302,7 @@ function GroupsPage() {
     }
     setSaving(true)
     try {
+      const status = form.status ?? "ACTIVE"
       const payload: GroupInput = {
         ...form,
         name: form.name.trim(),
@@ -314,6 +314,8 @@ function GroupsPage() {
         city: form.city?.trim() || null,
         state: form.state?.trim() || null,
         logo_url: form.logo_url?.trim() || null,
+        status,
+        is_active: status === "ACTIVE",
         location_id: form.location_id?.trim() || null,
       }
       // `POST /groups` creates/promotes this account as GROUP_ADMIN and registers
@@ -546,7 +548,7 @@ function GroupsPage() {
     },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       // Every row gets the same three actions. A directory-only row (a name
@@ -614,7 +616,7 @@ function GroupsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4">
         <Card size="sm">
           <CardContent className="flex items-center gap-3">
             <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -721,7 +723,9 @@ function GroupsPage() {
             <FormField label="Status">
               <Select
                 value={form.status ?? "ACTIVE"}
-                onValueChange={(v) => setForm((s) => ({ ...s, status: v }))}
+                onValueChange={(v) =>
+                  setForm((s) => ({ ...s, status: v, is_active: v === "ACTIVE" }))
+                }
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -843,15 +847,6 @@ function GroupsPage() {
                 </p>
               )}
             </FormField>
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <Checkbox
-                checked={form.is_active ?? true}
-                onCheckedChange={(checked) =>
-                  setForm((s) => ({ ...s, is_active: checked === true }))
-                }
-              />
-              Active
-            </label>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog((s) => ({ ...s, open: false }))}>

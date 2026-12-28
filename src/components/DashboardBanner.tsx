@@ -22,22 +22,19 @@ export function DashboardBanner() {
             <img
               src="/hand_icon.png"
               alt="Ahimsa Hand"
-              className="h-12 w-auto object-contain sm:h-14 drop-shadow-xs select-none"
+              className="h-16 w-auto object-contain sm:h-20 md:h-22 drop-shadow-xs select-none"
             />
           </div>
 
           {/* Vertical Divider */}
-          <div className="h-10 w-px bg-[#C5A059]/40 hidden sm:block" />
+          <div className="h-14 w-px bg-[#C5A059]/40 hidden sm:block" />
 
           {/* Text Details */}
           <div>
             <h1 className="font-serif-display text-xl font-bold tracking-tight text-[#2B1E16] sm:text-2xl">
-              {t("JSSG Jain Community")}
+              {t("Welcome to ABJSSGF – Community Portal")}
             </h1>
-            <p className="text-xs font-semibold text-[#7C654E] sm:text-sm">
-              {t("Admin Panel")}
-            </p>
-            <p className="mt-1 text-xs text-[#5C4535] font-medium sm:text-[13px]">
+            <p className="mt-1 text-xs text-amber-700 font-medium sm:text-[13px]">
               {t("Together in Faith • United in Service")}
             </p>
           </div>

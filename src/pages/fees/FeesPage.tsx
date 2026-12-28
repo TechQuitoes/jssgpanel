@@ -102,7 +102,7 @@ export default function FeesPage() {
     { id: "status", header: "Status", cell: (f) => <StatusBadge status={f.status} /> },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (f) => (
@@ -122,7 +122,7 @@ export default function FeesPage() {
         description="Configure annual Federation fees for registered Jain social groups — FY 2025-26"
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
         <UnitCard label="Expected collection" value={summary.data ? formatCompact(summary.data.expectedTotal) : "…"} tone="text-foreground" />
         <UnitCard label="Collected" value={summary.data ? formatCompact(summary.data.collectedTotal) : "…"} tone="text-emerald-600 dark:text-emerald-400" />
         <UnitCard label="Outstanding" value={summary.data ? formatCompact(summary.data.outstandingTotal) : "…"} tone="text-rose-600 dark:text-rose-400" />

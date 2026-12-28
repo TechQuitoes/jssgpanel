@@ -228,7 +228,7 @@ function AdminUsersTab({ roles, onChanged }: { roles: Role[]; onChanged: () => v
     { id: "since", header: "Member since", cell: (u) => formatDate(u.memberSince) },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (u) => (

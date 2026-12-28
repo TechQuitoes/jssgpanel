@@ -1,47 +1,34 @@
 import { useState } from "react"
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { toast } from "sonner"
-import { ChevronDown, LogOut, Menu, Settings } from "lucide-react"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Crown, LogOut, Menu, Settings } from "lucide-react"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 import { initials } from "@/lib/format"
 import { ALL_PATHS, NAV_SECTIONS, type NavSection } from "@/config/navigation"
 import { isGroupAdminRole, isSuperAdminRole } from "@/services/api/session"
+import { getProfilePhotoUrl } from "@/services/api/profile"
 import { useLanguage } from "@/lib/language"
 import { useAuth } from "@/lib/auth"
-import { LotusIcon } from "@/components/LotusIcon"
 import { NotificationPopover } from "@/components/NotificationPopover"
 import { ErrorBoundary } from "@/components/ErrorBoundary"
 
-function Logo({ compact = false }: { compact?: boolean }) {
+function Logo() {
   const { t } = useLanguage()
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#3E2B1F]/60 border border-[#C5A059]/30 p-1 shadow-xs">
+    <div className="flex flex-col items-center justify-center gap-2 text-center">
+      <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#3E2B1F]/70 border border-[#C5A059]/40 p-2 shadow-sm">
         <img
           src="/hand_icon.png"
           alt="Hand Icon"
-          className="size-7 object-contain select-none"
+          className="size-8 object-contain select-none"
         />
       </div>
-      {!compact && (
-        <div className="leading-tight">
-          <p className="font-serif-display text-sm font-bold tracking-tight text-white">
-            {t("JSSG Jain Community")}
-          </p>
-          <p className="text-[11px] text-[#C5B39A] font-medium">{t("Admin Panel")}</p>
-        </div>
-      )}
+      <p className="text-[11px] font-semibold tracking-[0.16em] text-[#E8DCC8] uppercase">
+        {t("ADMINISTRATION PORTAL")}
+      </p>
     </div>
   )
 }
@@ -67,7 +54,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
   const sections = visibleSections(user)
 
   return (
-    <div className="sidebar-nav flex min-h-0 flex-1 flex-col gap-4 px-3 py-4">
+    <div className="sidebar-nav flex min-h-0 flex-1 flex-col gap-3 px-3 py-3">
       {sections.map((section, idx) => (
         <div key={section.title} className="space-y-1">
           {idx > 0 && (
@@ -110,41 +97,49 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
 
 function SidebarFooter() {
   return (
-    <div className="mt-auto border-t border-white/10 p-4 text-center select-none">
-      <div className="flex flex-col items-center justify-center gap-1.5 text-[#C5A059]">
-        <LotusIcon className="size-6 text-[#C5A059]" />
-        <div className="flex items-center gap-2 text-xs">
-          <span className="h-px w-4 bg-[#C5A059]/40" />
-          <span className="font-serif-display tracking-wider text-xs text-[#E8DCC8]">
-            Jai Jinendra
-          </span>
-          <span className="h-px w-4 bg-[#C5A059]/40" />
-        </div>
+    <div className="mt-auto border-t border-white/10 px-3 pt-4 pb-6 text-center select-none">
+      <div className="flex flex-col items-center justify-center gap-2.5 text-[#C5A059]">
+        <img
+          src="/fedration_logo.png"
+          alt="Akhil Bhartiya Jain Shwetamber Social Groups Federation"
+          className="h-16 w-auto object-contain drop-shadow-sm select-none"
+        />
+        <p className="text-sm font-semibold leading-snug tracking-wide text-[#E8DCC8]">
+          Akhil Bhartiya Jain Shwetamber Social Groups Federation
+        </p>
       </div>
     </div>
   )
 }
 
+function formatRoleLabel(roleName?: string | null): string {
+  if (!roleName) return ""
+  return roleName
+    .trim()
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+}
+
 export function AdminLayout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { user, signOut } = useAuth()
+  const { user, profile, signOut } = useAuth()
   const { t } = useLanguage()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const sections = visibleSections(user)
-  const section = sections.find((s) => s.items.some((i) => i.path === pathname))
-  const current = section?.items.find((i) =>
-    i.path === "/admin/dashboard" ? pathname === i.path : pathname.startsWith(i.path)
-  )
 
-  const name = user?.full_name || t("Admin")
+  const name = profile?.full_name || user?.full_name || t("Admin")
+  const avatarUrl = getProfilePhotoUrl(profile)
+  const roleLabel = formatRoleLabel(user?.role?.name)
   const groupAdminOutsideAds =
-    isGroupAdminRole(user) && !pathname.startsWith("/admin/advertisements")
+    isGroupAdminRole(user) &&
+    !pathname.startsWith("/admin/advertisements") &&
+    !pathname.startsWith("/admin/account-settings")
 
   const handleSignOut = () => {
+    navigate("/login", { replace: true, state: null })
     signOut()
     toast.success(t("Signed out"))
-    navigate("/login", { replace: true })
   }
 
   if (groupAdminOutsideAds) {
@@ -155,7 +150,7 @@ export function AdminLayout() {
     <div className="dashboard-background min-h-dvh">
       {/* Desktop Sidebar */}
       <aside className="sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/10 lg:flex shadow-xl shadow-black/10">
-        <div className="flex h-16 items-center border-b border-white/10 px-5">
+        <div className="flex items-center justify-center border-b border-white/10 px-5 py-4">
           <Logo />
         </div>
         <NavContent />
@@ -164,15 +159,15 @@ export function AdminLayout() {
 
       <div className="lg:pl-64">
         {/* Top Header Navbar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#ECE5D8] bg-white/95 px-4 backdrop-blur sm:px-6 shadow-[0_1px_4px_rgba(43,30,22,0.02)]">
-          {/* Left section: Mobile menu + Search bar */}
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-16 sm:h-[72px] items-center justify-between gap-1.5 sm:gap-3 border-b border-[#ECE5D8] bg-white/95 px-3 backdrop-blur sm:px-6 shadow-[0_1px_4px_rgba(43,30,22,0.02)]">
+          {/* Left section: Mobile menu + Admin Profile Identity */}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="lg:hidden text-[#2B1E16]"
+                  className="lg:hidden shrink-0 text-[#2B1E16]"
                   aria-label={t("Open menu")}
                 >
                   <Menu className="size-5" />
@@ -180,7 +175,7 @@ export function AdminLayout() {
               </SheetTrigger>
               <SheetContent side="left" className="sidebar w-72 gap-0 border-0 p-0">
                 <SheetTitle className="sr-only">{t("Navigation")}</SheetTitle>
-                <div className="flex h-16 items-center border-b border-white/10 px-5">
+                <div className="flex items-center justify-center border-b border-white/10 px-5 py-4">
                   <Logo />
                 </div>
                 <NavContent onNavigate={() => setMobileOpen(false)} />
@@ -188,67 +183,72 @@ export function AdminLayout() {
               </SheetContent>
             </Sheet>
 
-            {/* Mobile title */}
-            <div className="min-w-0 sm:hidden">
-              <p className="truncate text-sm font-semibold text-[#2B1E16]">
-                {t(current?.title ?? "Dashboard")}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/admin/account-settings")}
+              className="flex min-w-0 items-center gap-2.5 sm:gap-3.5 rounded-xl py-1 pr-1 sm:pr-2.5 text-left transition-colors hover:bg-[#FAF6EE]/80 cursor-pointer"
+              title={t("Account settings")}
+            >
+              <Avatar className="size-10 sm:size-12 shrink-0 rounded-full border-2 border-[#C5A059]/45 bg-[#2B1E16] text-white shadow-2xs">
+                {avatarUrl && <AvatarImage src={avatarUrl} alt={name} className="object-cover" />}
+                <AvatarFallback className="bg-[#2B1E16] text-xs sm:text-sm font-semibold text-white">
+                  {initials(name) || "AD"}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <p className="font-serif-display text-xs sm:text-[15px] font-bold leading-tight text-amber-700">
+                  {t("Jai Jinendra")}
+                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                  <span className="truncate text-[13px] sm:text-[15px] font-bold leading-tight text-[#2B1E16]">
+                    {name}
+                  </span>
+                  {roleLabel && (
+                    <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 transition-colors hover:text-amber-800">
+                      <Crown className="size-3 text-amber-600" />
+                      {roleLabel}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
           </div>
 
-          {/* Right section: Notification Bell with Badge + Admin Avatar Menu */}
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Right section: Settings + Notification Bell + Sign Out */}
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => navigate("/admin/account-settings")}
+              className={cn(
+                "size-9 sm:size-10 rounded-xl text-[#8C6D46] hover:bg-[#FAF6EE] hover:text-[#3D2B1F] cursor-pointer",
+                pathname.startsWith("/admin/account-settings") && "bg-[#FAF6EE] text-amber-700"
+              )}
+              aria-label={t("Settings")}
+              title={t("Settings")}
+            >
+              <Settings className="size-5 sm:size-6" strokeWidth={2.1} />
+            </Button>
+
             <NotificationPopover />
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="gap-2 px-2 hover:bg-[#FAF6EE] rounded-lg text-[#2B1E16]"
-                >
-                  <Avatar className="size-8 rounded-full bg-[#2B1E16] text-white border border-[#C5A059]/30">
-                    <AvatarFallback className="bg-[#2B1E16] text-white font-semibold text-xs">
-                      {initials(name) || "AD"}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="hidden text-xs font-semibold sm:inline">{name}</span>
-                  <ChevronDown className="size-3.5 text-[#8C7A6B]" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 border-[#E8DFD1] bg-white">
-                <DropdownMenuLabel>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium text-[#2B1E16]">{name}</span>
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {user?.email || user?.phone_number || ""}
-                    </span>
-                    {user?.role?.name && (
-                      <span className="text-xs font-normal text-[#8C6D46]">
-                        {user.role.name}
-                      </span>
-                    )}
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-[#E8DFD1]" />
-                <DropdownMenuItem className="cursor-pointer text-[#2B1E16]">
-                  <Settings className="size-4" />
-                  {t("Account settings")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={handleSignOut}
-                  className="cursor-pointer"
-                >
-                  <LogOut className="size-4" />
-                  {t("Sign out")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleSignOut}
+              className="h-9 gap-1.5 rounded-xl px-2 sm:px-2.5 text-xs sm:text-sm font-medium text-[#2B1E16] hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+              aria-label={t("Sign Out")}
+            >
+              <LogOut className="size-4 text-[#8C6D46]" />
+              <span className="hidden md:inline">{t("Sign Out")}</span>
+            </Button>
           </div>
         </header>
 
         {/* Main Content Area */}
-        <main className={cn("main-content w-full px-4 py-6 sm:px-6 lg:py-8")}>
+        <main className={cn("main-content w-full px-3 py-4 sm:px-6 sm:py-6 lg:py-8")}>
           <ErrorBoundary key={pathname}>
             <div className="animate-in fade-in slide-in-from-bottom-1 duration-200">
               <Outlet />

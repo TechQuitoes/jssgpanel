@@ -121,7 +121,7 @@ export default function NewsPage() {
     { id: "status", header: "Status", cell: (a) => <StatusBadge status={a.publishStatus} /> },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (a) => (
@@ -153,7 +153,7 @@ export default function NewsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
         <MiniStat label="Published" value={news.data ? counts.published : "…"} />
         <MiniStat label="Drafts" value={news.data ? counts.drafts : "…"} />
         <MiniStat label="Pinned" value={news.data ? counts.pinned : "…"} />

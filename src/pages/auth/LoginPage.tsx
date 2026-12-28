@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, useLocation, useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import { ArrowRight, Download, Eye, EyeOff, KeyRound, Lock, Mail } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -14,7 +14,6 @@ import { LotusIcon } from "@/components/LotusIcon"
 
 export default function LoginPage() {
   const navigate = useNavigate()
-  const location = useLocation()
   const { signIn } = useAuth()
   const { t } = useLanguage()
 
@@ -24,7 +23,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState<{ identifier?: string; password?: string }>({})
 
-  const requestedPath = (location.state as { from?: string } | null)?.from
   const isPhone = isPhoneIdentifier(identifier)
 
   const validate = () => {
@@ -55,9 +53,7 @@ export default function LoginPage() {
       })
       const target = isGroupAdminRole(user)
         ? "/admin/advertisements"
-        : requestedPath?.startsWith("/admin")
-          ? requestedPath
-          : "/admin/dashboard"
+        : "/admin/dashboard"
       navigate(target, { replace: true })
     } catch (error) {
       if (error instanceof NotAdminError) {
@@ -84,9 +80,6 @@ export default function LoginPage() {
             {t("Jai Jinendra")}
           </h2>
         </div>
-        <p className="mt-1 text-[11px] lg:text-xs text-[#8C7C6D]">
-          {t("Sign in to access the JSSG Jain Community Admin Panel")}
-        </p>
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-2.5 lg:space-y-4">

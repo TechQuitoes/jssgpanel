@@ -754,7 +754,36 @@ export interface Notification {
   opened: number
 }
 
-export type AppNotificationCategory = "contribution" | "group_payment" | "ad_payment" | "general"
+export type AppNotificationCategory = "contribution" | "group_payment" | "ad_payment" | "payment" | "general"
+
+export interface ApiNotificationRecord {
+  id: string
+  recipient_id?: string | null
+  title: string
+  body?: string | null
+  data?: string | null
+  notification_type: string
+  entity_type?: string | null
+  entity_id?: string | null
+  is_read: boolean
+  read_at?: string | null
+  sent_at?: string | null
+  created_at: string
+  updated_at: string
+  category?: string | null
+  amount?: number | null
+  donor_name?: string | null
+  group_name?: string | null
+  receipt_no?: string | null
+  transaction_id?: string | null
+  order_id?: string | null
+  link?: string | null
+}
+
+export interface ApiUnreadNotificationsData {
+  unread_count: number
+  items: ApiNotificationRecord[]
+}
 
 export interface AppNotificationItem {
   id: string
@@ -766,6 +795,8 @@ export interface AppNotificationItem {
   groupName?: string | null
   receiptNo?: string | null
   transactionId?: string | null
+  orderId?: string | null
+  notificationType?: string
   timestamp: string
   read: boolean
   link?: string | null
@@ -1613,4 +1644,129 @@ export interface CelebrationWishLogListResult {
   page: number
   pageSize: number
   totalPages: number
+}
+
+export interface ProfileGroupItem {
+  group_id?: string | null
+  group_code?: string | null
+  group_name?: string | null
+  is_primary?: boolean
+}
+
+export interface UserProfile {
+  full_name: string | null
+  member_dob: string | null
+  blood_group: string | null
+  member_photo_link: string | null
+  member_photo_thumb_link: string | null
+  thumb_url: string | null
+  spouse_name: string | null
+  spouse_mobile: string | null
+  spouse_dob: string | null
+  spouse_photo_link: string | null
+  spouse_education: string | null
+  spouse_occupation: string | null
+  spouse_blood_group: string | null
+  anniversary_date: string | null
+  family_member_count: number | string | null
+  son_name: string | null
+  son_dob: string | null
+  son_education: string | null
+  son_occupation: string | null
+  daughter_name: string | null
+  daughter_dob: string | null
+  daughter_education: string | null
+  daughter_occupation: string | null
+  unmarried_son1_details: string | null
+  unmarried_son1_dob: string | null
+  unmarried_son1_education: string | null
+  unmarried_son1_occupation: string | null
+  unmarried_son2_details: string | null
+  unmarried_son2_dob: string | null
+  unmarried_son2_education: string | null
+  unmarried_son2_occupation: string | null
+  unmarried_son3_details: string | null
+  unmarried_son3_dob: string | null
+  unmarried_son3_education: string | null
+  unmarried_son3_occupation: string | null
+  unmarried_daughter1_details: string | null
+  unmarried_daughter1_dob: string | null
+  unmarried_daughter1_education: string | null
+  unmarried_daughter1_occupation: string | null
+  unmarried_daughter2_details: string | null
+  unmarried_daughter2_dob: string | null
+  unmarried_daughter2_education: string | null
+  unmarried_daughter2_occupation: string | null
+  unmarried_daughter3_details: string | null
+  unmarried_daughter3_dob: string | null
+  unmarried_daughter3_education: string | null
+  unmarried_daughter3_occupation: string | null
+  member_education: string | null
+  member_occupation: string | null
+  company_name: string | null
+  group_designation: string | null
+  social_group_name: string | null
+  social_group_association_name: string | null
+  interest_fields: string | null
+  business_address: string | null
+  business_designation: string | null
+  address: string | null
+  city: string | null
+  area: string | null
+  phone_number: string | null
+  email: string | null
+  group_id: string | null
+  group_name: string | null
+  groups: ProfileGroupItem[]
+  group_memberships: MemberGroupMembership[]
+}
+
+export interface ProfileResponse {
+  success?: boolean
+  profile?: UserProfile | null
+  data?: UserProfile | null
+}
+
+export interface ProfileUpdateInput {
+  full_name?: string | null
+  member_dob?: string | null
+  blood_group?: string | null
+  member_photo_link?: string | null
+  member_photo_thumb_link?: string | null
+  thumb_url?: string | null
+  spouse_name?: string | null
+  spouse_mobile?: string | null
+  spouse_dob?: string | null
+  spouse_photo_link?: string | null
+  spouse_education?: string | null
+  spouse_occupation?: string | null
+  spouse_blood_group?: string | null
+  anniversary_date?: string | null
+  family_member_count?: number | string | null
+  member_education?: string | null
+  member_occupation?: string | null
+  company_name?: string | null
+  group_designation?: string | null
+  social_group_name?: string | null
+  social_group_association_name?: string | null
+  interest_fields?: string | null
+  business_address?: string | null
+  business_designation?: string | null
+  address?: string | null
+  city?: string | null
+  area?: string | null
+  phone_number?: string | null
+  email?: string | null
+}
+
+export interface ProfilePhotoResponse {
+  success?: boolean
+  photo_link: string
+  thumb_url?: string | null
+}
+
+export interface ChangePasswordInput {
+  current_password?: string | null
+  new_password: string
+  confirm_password?: string | null
 }

@@ -15,8 +15,8 @@ import type {
 import { db, delay } from "@/services/mock/db"
 import { listEvents, getEventCounts } from "@/services/api/events"
 import { getAdvertisementCounts, getAdvertisements } from "@/services/api/ads"
-import { getMembers } from "@/services/api/members"
-import { listGroups } from "@/services/api/groups"
+import { getAllGroups, listGroups } from "@/services/api/groups"
+import { getPaymentDashboardSummary, listGroupObligations } from "@/services/api/payments"
 import { formatDate, formatRelativeTime } from "@/lib/format"
 
 interface BackendDashboardStats {
@@ -76,11 +76,13 @@ export function isEventUpcoming(event: {
  */
 export async function getDashboardStats(): Promise<DashboardStats> {
   try {
-    const [statsResult, eventCountsResult, adCountsResult] = await Promise.allSettled([
-      apiRequest<ApiEnvelope<BackendDashboardStats>>("/dashboard/statistics", { auth: true }),
-      getEventCounts(),
-      getAdvertisementCounts(),
-    ])
+    const [statsResult, eventCountsResult, adCountsResult, paymentSummaryResult] =
+      await Promise.allSettled([
+        apiRequest<ApiEnvelope<BackendDashboardStats>>("/dashboard/statistics", { auth: true }),
+        getEventCounts(),
+        getAdvertisementCounts(),
+        getPaymentDashboardSummary(),
+      ])
 
     let statsData: BackendDashboardStats | null = null
     if (statsResult.status === "fulfilled") {
@@ -93,6 +95,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 
     const eventCounts = eventCountsResult.status === "fulfilled" ? eventCountsResult.value : null
     const adCounts = adCountsResult.status === "fulfilled" ? adCountsResult.value : null
+    const paymentSummary =
+      paymentSummaryResult.status === "fulfilled" ? paymentSummaryResult.value : null
 
     const totalMembers = statsData?.total_members ?? db.members.length
     const totalGroups = statsData?.total_groups ?? db.groups.length
@@ -112,10 +116,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       activeGroups: totalGroups,
       pendingRegistrations: db.registrations.filter((r) => r.status === "pending").length,
       totalLocations: statsData?.total_cities ?? db.cities.length,
-      collectedThisYear: db.transactions
-        .filter((t) => t.status === "success")
-        .reduce((sum, t) => sum + t.amount, 0),
-      outstandingFees: 0,
+      collectedThisYear: paymentSummary?.total_collected ?? 0,
+      outstandingFees: paymentSummary?.total_outstanding ?? 0,
       activeAds: adCounts?.active ?? db.ads.filter((a) => a.status === "active").length,
       newMembersThisMonth: 0,
       totalPostHolders: statsData?.total_post_holders ?? 0,
@@ -192,16 +194,14 @@ export async function getDashboardUpcomingEvents(): Promise<DashboardEventItem[]
 }
 
 /**
- * Fetch dynamic recent activities across the 4 modules:
- * 1. New member registered
- * 2. Event created
- * 3. Advertisement published
- * 4. New group added
+ * Fetch dynamic recent activities across the 3 modules:
+ * 1. Event created
+ * 2. Advertisement published
+ * 3. New group added
  */
 export async function getRecentDashboardActivities(): Promise<DashboardActivity[]> {
   try {
-    const [membersRes, eventsRes, adsRes, groupsRes] = await Promise.allSettled([
-      getMembers({ pageSize: 1 }),
+    const [eventsRes, adsRes, groupsRes] = await Promise.allSettled([
       listEvents({ pageSize: 1, order: "desc" }),
       getAdvertisements({ page: 1, page_size: 1 }),
       listGroups({ pageSize: 10 }),
@@ -209,31 +209,7 @@ export async function getRecentDashboardActivities(): Promise<DashboardActivity[
 
     const activities: DashboardActivity[] = []
 
-    // 1. New Member Registered
-    if (membersRes.status === "fulfilled" && membersRes.value?.members?.length > 0) {
-      const member = membersRes.value.members[0]
-      const memberName =
-        member.full_name ||
-        [member.first_name, member.last_name].filter(Boolean).join(" ") ||
-        "New Member"
-      activities.push({
-        id: `act-member-${member.id}`,
-        title: "New member registered",
-        detail: memberName,
-        time: formatRelativeTime(member.joined_at || member.approved_at || null),
-        type: "member",
-      })
-    } else {
-      activities.push({
-        id: "act-member-fallback",
-        title: "New member registered",
-        detail: "Rahul Shah",
-        time: "2 hours ago",
-        type: "member",
-      })
-    }
-
-    // 2. Event Created
+    // 1. Event Created
     if (eventsRes.status === "fulfilled" && eventsRes.value?.events?.length > 0) {
       const event = eventsRes.value.events[0]
       activities.push({
@@ -300,13 +276,6 @@ export async function getRecentDashboardActivities(): Promise<DashboardActivity[
   } catch (err) {
     console.warn("Failed to fetch dashboard activities from backend:", err)
     return [
-      {
-        id: "act-1",
-        title: "New member registered",
-        detail: "Rahul Shah",
-        time: "2 hours ago",
-        type: "member",
-      },
       {
         id: "act-2",
         title: "Event created",
@@ -409,4 +378,80 @@ export async function getRecentRegistrations(): Promise<Registration[]> {
 
 export async function getRecentMembers(): Promise<Member[]> {
   return delay([...db.members].sort((a, b) => b.joinedOn.localeCompare(a.joinedOn)).slice(0, 5))
+}
+
+export interface DashboardGroupSummary {
+  total: number
+  active: number
+  inactive: number
+}
+
+/** Live Active / Inactive group breakdown from `GET /api/v1/groups`. */
+export async function getDashboardGroupSummary(): Promise<DashboardGroupSummary> {
+  const groups = await getAllGroups()
+  const activeRecords = groups.filter((g) => g.status?.toUpperCase() !== "DELETED")
+  const active = activeRecords.filter((g) =>
+    g.status ? g.status.toUpperCase() === "ACTIVE" : Boolean(g.is_active)
+  ).length
+  const total = activeRecords.length
+  return {
+    total,
+    active,
+    inactive: Math.max(0, total - active),
+  }
+}
+
+export interface DashboardPendingPaymentItem {
+  groupId: string
+  groupName: string
+  pendingAmount: number
+  logoUrl: string | null
+}
+
+export interface DashboardPendingPayments {
+  pendingCount: number
+  totalDue: number
+  items: DashboardPendingPaymentItem[]
+}
+
+/** Live pending group payment obligations from `GET /api/v1/payments/groups` & `/summary`. */
+export async function getDashboardPendingPayments(): Promise<DashboardPendingPayments> {
+  const [obligationsRes, summaryRes, groupsRes] = await Promise.allSettled([
+    listGroupObligations({ pageSize: 100, fetchAll: true }),
+    getPaymentDashboardSummary(),
+    getAllGroups(),
+  ])
+
+  const obligations =
+    obligationsRes.status === "fulfilled" ? obligationsRes.value.obligations : []
+  const summary = summaryRes.status === "fulfilled" ? summaryRes.value : null
+  const groups = groupsRes.status === "fulfilled" ? groupsRes.value : []
+
+  const logoByGroupId = new Map<string, string | null>()
+  for (const g of groups) {
+    logoByGroupId.set(g.id, g.logo_url ?? null)
+  }
+
+  const pending = obligations
+    .filter(
+      (o) =>
+        o.status !== "PAID" &&
+        o.status !== "NOT_APPLICABLE" &&
+        typeof o.pending_amount === "number" &&
+        o.pending_amount > 0
+    )
+    .sort((a, b) => b.pending_amount - a.pending_amount)
+
+  const summedDue = pending.reduce((sum, o) => sum + o.pending_amount, 0)
+
+  return {
+    pendingCount: pending.length,
+    totalDue: summary?.total_outstanding ?? summedDue,
+    items: pending.map((o) => ({
+      groupId: o.group_id,
+      groupName: o.group_name,
+      pendingAmount: o.pending_amount,
+      logoUrl: logoByGroupId.get(o.group_id) ?? null,
+    })),
+  }
 }

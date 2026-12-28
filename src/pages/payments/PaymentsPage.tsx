@@ -43,6 +43,13 @@ import {
   listGroupObligations,
 } from "@/services/api/payments"
 
+const PAYMENT_TAB_TRIGGER_CLASS =
+  "shrink-0 rounded-lg px-3 sm:px-4 text-xs font-semibold text-white/85 hover:text-white data-[state=active]:bg-white data-[state=active]:text-[#2B1E16] data-[state=active]:shadow-sm"
+const SEARCH_ICON_CLASS =
+  "pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-black/70"
+const SEARCH_INPUT_CLASS =
+  "border-[#C5A059]/70 bg-white pl-9 text-black shadow-2xs placeholder:text-neutral-500 focus-visible:border-[#3D2B1F] focus-visible:ring-[#C5A059]/30"
+
 declare global {
   interface Window {
     Razorpay?: any
@@ -98,7 +105,7 @@ export default function PaymentsPage() {
       />
 
       {/* Global Dashboard Statistics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
         <Mini
           label="Expected"
           value={summary.loading ? "…" : formatCurrency(summary.data?.total_expected ?? 0)}
@@ -120,10 +127,16 @@ export default function PaymentsPage() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="status">Group-wise Status</TabsTrigger>
-          <TabsTrigger value="reports">Payment Reports</TabsTrigger>
-          <TabsTrigger value="receipts">Annual Fee Receipts</TabsTrigger>
+        <TabsList className="no-scrollbar flex h-10 w-full max-w-full justify-start overflow-x-auto rounded-xl border border-[#3D2B1F] bg-[#3D2B1F] p-1 shadow-sm sm:inline-flex sm:w-fit">
+          <TabsTrigger value="status" className={PAYMENT_TAB_TRIGGER_CLASS}>
+            Group-wise Status
+          </TabsTrigger>
+          <TabsTrigger value="reports" className={PAYMENT_TAB_TRIGGER_CLASS}>
+            Payment Reports
+          </TabsTrigger>
+          <TabsTrigger value="receipts" className={PAYMENT_TAB_TRIGGER_CLASS}>
+            Annual Fee Receipts
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="status" className="pt-2">
           <GroupStatusTab key={`status-${refreshKey}`} onLedgerUpdated={summary.reload} />
@@ -179,19 +192,19 @@ function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
   return (
     <div className="space-y-4">
       {/* Search & Actions Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <form onSubmit={handleSearchSubmit} className="flex max-w-sm flex-1 items-center gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <form onSubmit={handleSearchSubmit} className="flex w-full items-center gap-2 sm:max-w-sm sm:flex-1">
+          <div className="relative min-w-0 flex-1">
+            <Search className={SEARCH_ICON_CLASS} />
             <Input
               type="search"
               placeholder="Search groups by name…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
+              className={SEARCH_INPUT_CLASS}
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm">
+          <Button type="submit" variant="secondary" size="sm" className="shrink-0">
             Search
           </Button>
           {searchQuery && (
@@ -199,6 +212,7 @@ function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
               type="button"
               variant="ghost"
               size="sm"
+              className="shrink-0"
               onClick={() => setSearch("")}
             >
               Clear
@@ -209,6 +223,7 @@ function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
         <Button
           variant="outline"
           size="sm"
+          className="self-start sm:self-auto"
           onClick={handleRefresh}
           disabled={groupsData.loading}
         >
@@ -664,7 +679,9 @@ function GroupReportsTab() {
                     size="xs"
                     onClick={() => setStatusFilter(tab.id)}
                     className={`h-7 gap-1 text-xs ${
-                      isActive ? "bg-[#0f5132] hover:bg-[#0c4027] text-white" : ""
+                      isActive
+                        ? "bg-[#0f5132] hover:bg-[#0c4027] text-white"
+                        : "bg-white text-black"
                     }`}
                   >
                     <span>{tab.label}</span>
@@ -721,13 +738,13 @@ function GroupReportsTab() {
           {/* Search bar & Live Filter indicator */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t text-xs">
             <div className="relative max-w-sm flex-1">
-              <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-black/70" />
               <Input
                 type="search"
                 placeholder="Search filtered groups by name…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-8 h-8 text-xs"
+                className="h-8 border-[#C5A059]/70 bg-white pl-8 text-xs text-black shadow-2xs placeholder:text-neutral-500 focus-visible:border-[#3D2B1F] focus-visible:ring-[#C5A059]/30"
               />
             </div>
             <div className="text-muted-foreground">
@@ -937,13 +954,13 @@ function AnnualFeeReceiptsTab() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <form onSubmit={handleSearchSubmit} className="flex max-w-md flex-1 items-center gap-2">
           <div className="relative flex-1">
-            <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+            <Search className={SEARCH_ICON_CLASS} />
             <Input
               type="search"
               placeholder="Search by group name, receipt no, or txn ID…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
+              className={SEARCH_INPUT_CLASS}
             />
           </div>
           <Button type="submit" variant="secondary" size="sm">
@@ -1133,13 +1150,13 @@ function AnnualFeeReceiptsTab() {
 function Mini({ label, value, tone = "text-foreground" }: { label: string; value: string; tone?: string }) {
   return (
     <Card size="sm">
-      <CardContent className="flex items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
+      <CardContent className="flex items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+        <div className="flex size-8 sm:size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
           <CreditCard className="size-4 text-muted-foreground" />
         </div>
-        <div>
-          <p className="text-xs text-muted-foreground">{label}</p>
-          <p className={`font-heading text-xl font-semibold ${tone}`}>{value}</p>
+        <div className="min-w-0">
+          <p className="truncate text-[11px] sm:text-xs text-muted-foreground">{label}</p>
+          <p className={`font-heading truncate text-base sm:text-xl font-semibold ${tone}`}>{value}</p>
         </div>
       </CardContent>
     </Card>

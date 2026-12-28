@@ -146,12 +146,12 @@ export function DataTable<T>({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             {(searchKeys || onSearchChange) && (
               <div className="relative">
-                <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-black/70" />
                 <Input
                   value={search}
                   onChange={(e) => changeSearch(e.target.value)}
                   placeholder={searchPlaceholderText}
-                  className="w-full pl-8 sm:w-64"
+                  className="w-full border-[#C5A059]/70 bg-white pl-8 text-black shadow-2xs placeholder:text-neutral-500 focus-visible:border-[#3D2B1F] focus-visible:ring-[#C5A059]/30 sm:w-64"
                 />
               </div>
             )}
@@ -168,7 +168,7 @@ export function DataTable<T>({
                   placeholder={f.label}
                   searchPlaceholder={t("Search…")}
                   emptyText={t("No records found")}
-                  className="w-full sm:w-64"
+                  className="w-full border-[#C5A059]/70 bg-white text-black sm:w-64"
                   contentClassName="w-auto min-w-[var(--radix-popover-trigger-width)] max-w-[min(90vw,480px)]"
                 />
               ) : (
@@ -177,7 +177,7 @@ export function DataTable<T>({
                   value={filterState[f.key] ?? "all"}
                   onValueChange={(v) => changeFilter(f.key, v)}
                 >
-                  <SelectTrigger className="w-full sm:w-40">
+                  <SelectTrigger className="w-full border-[#C5A059]/70 bg-white text-black sm:w-40">
                     <SelectValue placeholder={f.label} />
                   </SelectTrigger>
                   <SelectContent>

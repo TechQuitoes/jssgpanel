@@ -51,7 +51,7 @@ export default function PaymentReportsPage() {
         description="Collection and outstanding fee reports for Federation administration — FY 2025-26"
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
         <ReportStat label="Expected collection" value={summary.data ? formatCompact(summary.data.expectedTotal) : "…"} />
         <ReportStat label="Collected" value={summary.data ? formatCompact(summary.data.collectedTotal) : "…"} tone="text-emerald-600 dark:text-emerald-400" />
         <ReportStat label="Outstanding" value={summary.data ? formatCompact(summary.data.outstandingTotal) : "…"} tone="text-rose-600 dark:text-rose-400" />

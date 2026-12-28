@@ -53,15 +53,15 @@ export function SearchableSelect({
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
-          className={cn("w-full justify-between font-normal", className)}
+          className={cn("w-full justify-between bg-white font-normal text-black", className)}
         >
           <span
             title={selected?.label}
-            className={cn("truncate", !selected && "text-muted-foreground")}
+            className={cn("truncate", !selected && "text-neutral-500")}
           >
             {selected?.label ?? placeholder}
           </span>
-          <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+          <ChevronsUpDown className="ml-2 size-4 shrink-0 text-black/60" />
         </Button>
       </PopoverTrigger>
       <PopoverContent

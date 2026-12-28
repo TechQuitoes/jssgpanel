@@ -4,16 +4,21 @@ import { toast } from "sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AUTH_UNAUTHORIZED_EVENT } from "@/lib/apiClient"
 import { isAdminRole, signInAsAdmin, signOut as clearSession, getSignedInUser, getStoredUser, isSignedIn, adminOnlyAccessMessage } from "@/services/api/session"
-import type { UserAccount } from "@/types"
+import { getMyProfile } from "@/services/api/profile"
+import type { UserAccount, UserProfile } from "@/types"
 
 type AuthStatus = "loading" | "authenticated" | "anonymous"
 
 interface AuthContextValue {
   user: UserAccount | null
+  profile: UserProfile | null
+  profileLoading: boolean
   status: AuthStatus
   isAdmin: boolean
   signIn: (credentials: { identifier: string; password: string; rememberMe?: boolean }) => Promise<UserAccount>
   signOut: () => void
+  refreshProfile: () => Promise<UserProfile | null>
+  refreshUser: () => Promise<UserAccount | null>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -25,6 +30,8 @@ const AuthContext = createContext<AuthContextValue | null>(null)
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserAccount | null>(null)
+  const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [profileLoading, setProfileLoading] = useState(false)
   const [status, setStatus] = useState<AuthStatus>("loading")
   const mounted = useRef(true)
 
@@ -35,6 +42,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  const refreshProfile = useCallback(async (): Promise<UserProfile | null> => {
+    if (!isSignedIn()) {
+      if (mounted.current) setProfile(null)
+      return null
+    }
+    if (mounted.current) setProfileLoading(true)
+    try {
+      const next = await getMyProfile({ skipCache: true })
+      if (mounted.current) setProfile(next)
+      return next
+    } catch {
+      if (mounted.current) setProfile(null)
+      return null
+    } finally {
+      if (mounted.current) setProfileLoading(false)
+    }
+  }, [])
+
+  const refreshUser = useCallback(async (): Promise<UserAccount | null> => {
+    if (!isSignedIn()) return null
+    try {
+      const account = await getSignedInUser()
+      if (mounted.current) setUser(account)
+      return account
+    } catch {
+      return null
+    }
+  }, [])
+
   useEffect(() => {
     // The API interceptor clears the token and emits this event; drop the cached user and
     // let <RequireAdmin> route to /login with the router instead of a full page reload.
@@ -42,6 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearSession()
       if (mounted.current) {
         setUser(null)
+        setProfile(null)
         setStatus("anonymous")
       }
     }
@@ -54,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // no token: drop any cached user so a stale role can never render the panel
       clearSession()
       setUser(null)
+      setProfile(null)
       setStatus("anonymous")
       return
     }
@@ -68,33 +106,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!mounted.current) return
         setUser(account)
         setStatus("authenticated")
+        void refreshProfile()
       })
       .catch(() => {
         if (!mounted.current) return
         clearSession()
         setUser(null)
+        setProfile(null)
         setStatus("anonymous")
       })
-  }, [])
+  }, [refreshProfile])
 
   const signIn = useCallback(async (credentials: { identifier: string; password: string; rememberMe?: boolean }) => {
     const account = await signInAsAdmin(credentials)
     if (mounted.current) {
       setUser(account)
       setStatus("authenticated")
+      void refreshProfile()
     }
     return account
-  }, [])
+  }, [refreshProfile])
 
   const signOut = useCallback(() => {
     clearSession()
     setUser(null)
+    setProfile(null)
     setStatus("anonymous")
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, status, isAdmin: isAdminRole(user), signIn, signOut }),
-    [user, status, signIn, signOut]
+    () => ({
+      user,
+      profile,
+      profileLoading,
+      status,
+      isAdmin: isAdminRole(user),
+      signIn,
+      signOut,
+      refreshProfile,
+      refreshUser,
+    }),
+    [user, profile, profileLoading, status, signIn, signOut, refreshProfile, refreshUser]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

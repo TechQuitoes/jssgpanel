@@ -252,7 +252,7 @@ export default function DownloadAppPage() {
 
   useEffect(() => {
     const previousTitle = document.title
-    document.title = "Download JSSG Jain Community Mobile App"
+    document.title = "Download ABJSSGF Mobile App"
     return () => {
       document.title = previousTitle
     }
@@ -316,7 +316,7 @@ export default function DownloadAppPage() {
             {/* Left Content */}
             <div className="min-w-0 lg:col-span-6 text-center lg:text-left">
               <h1 className="font-serif-display text-3xl sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.08] text-[#4A0B1E]">
-                JSSG Jain Community
+                ABJSSGF
                 <span className="block mt-1 font-sans font-extrabold text-[#DA9A22] tracking-tight">
                   Mobile App
                 </span>

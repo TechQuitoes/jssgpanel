@@ -104,7 +104,7 @@ export default function RegistrationsPage() {
     { id: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (r) => (

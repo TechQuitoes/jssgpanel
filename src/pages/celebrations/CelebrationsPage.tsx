@@ -384,16 +384,25 @@ export default function CelebrationsPage() {
       />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="border border-[#E8DFD1] bg-[#FAF6EE]">
-          <TabsTrigger value="settings" className="gap-1.5">
+        <TabsList className="no-scrollbar flex h-10 w-full max-w-full justify-start overflow-x-auto rounded-xl border border-[#3D2B1F] bg-[#3D2B1F] p-1 shadow-sm sm:inline-flex sm:w-fit">
+          <TabsTrigger
+            value="settings"
+            className="shrink-0 gap-1.5 rounded-lg px-3 sm:px-4 text-xs font-semibold text-white/85 hover:text-white data-[state=active]:bg-white data-[state=active]:text-[#2B1E16] data-[state=active]:shadow-sm"
+          >
             <Sparkles className="size-4" />
             Settings & Templates
           </TabsTrigger>
-          <TabsTrigger value="preview" className="gap-1.5">
+          <TabsTrigger
+            value="preview"
+            className="shrink-0 gap-1.5 rounded-lg px-3 sm:px-4 text-xs font-semibold text-white/85 hover:text-white data-[state=active]:bg-white data-[state=active]:text-[#2B1E16] data-[state=active]:shadow-sm"
+          >
             <Cake className="size-4" />
             Celebrations Preview
           </TabsTrigger>
-          <TabsTrigger value="logs" className="gap-1.5">
+          <TabsTrigger
+            value="logs"
+            className="shrink-0 gap-1.5 rounded-lg px-3 sm:px-4 text-xs font-semibold text-white/85 hover:text-white data-[state=active]:bg-white data-[state=active]:text-[#2B1E16] data-[state=active]:shadow-sm"
+          >
             <History className="size-4" />
             Delivery Logs
           </TabsTrigger>
@@ -422,18 +431,19 @@ export default function CelebrationsPage() {
             <form onSubmit={handleSaveTemplates} className="space-y-6">
               {/* Birthday Templates */}
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2">
                     <Cake className="size-4 text-[#8C6D46]" />
-                    <h2 className="font-serif-display text-lg font-semibold text-[#2B1E16]">
+                    <h2 className="font-serif-display text-base sm:text-lg font-semibold text-[#2B1E16]">
                       Birthday Wish Templates
                     </h2>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
+                      className="sm:border-transparent sm:bg-transparent sm:shadow-none sm:hover:bg-[#F2ECE0]"
                       onClick={() => setShowPreviews((p) => !p)}
                     >
                       {showPreviews ? "Hide Previews" : "Show Previews"}
@@ -452,7 +462,7 @@ export default function CelebrationsPage() {
                       type="submit"
                       size="sm"
                       disabled={saving}
-                      className="min-w-36 bg-[#0f5132] text-white hover:bg-[#0c4027]"
+                      className="w-full sm:w-auto sm:min-w-36 bg-[#0f5132] text-white hover:bg-[#0c4027]"
                     >
                       <Save />
                       {saving ? "Saving..." : "Save Templates"}
@@ -671,14 +681,14 @@ export default function CelebrationsPage() {
         <TabsContent value="logs" className="space-y-4">
           <Card className="border-[#E8DFD1] bg-white shadow-2xs">
             <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 <DateInput
                   value={logDate}
                   onChange={(val) => {
                     setLogPage(1)
                     setLogDate(val)
                   }}
-                  className="w-48"
+                  className="w-full sm:w-48"
                   aria-label="Filter wish logs by date"
                 />
                 <Select
@@ -688,7 +698,7 @@ export default function CelebrationsPage() {
                     setLogOccasion(val)
                   }}
                 >
-                  <SelectTrigger className="w-48 border-[#E2D7C6]">
+                  <SelectTrigger className="w-full border-[#C5A059]/70 bg-white text-black sm:w-48">
                     <SelectValue placeholder="All occasions" />
                   </SelectTrigger>
                   <SelectContent>

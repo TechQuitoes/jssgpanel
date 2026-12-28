@@ -162,101 +162,101 @@ export default function ContributionsPage() {
       </div>
 
       {/* 4 Metric / KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         {/* Total Collected */}
-        <div className="rounded-xl border border-emerald-100 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent p-5 shadow-xs dark:border-emerald-900/30">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+        <div className="rounded-xl border border-emerald-100 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent p-3.5 sm:p-5 shadow-xs dark:border-emerald-900/30">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
               Total Contributions
             </span>
-            <div className="rounded-lg bg-emerald-600 p-2 text-white">
-              <IndianRupee className="h-4 w-4" />
+            <div className="shrink-0 rounded-lg bg-emerald-600 p-1.5 sm:p-2 text-white">
+              <IndianRupee className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+          <div className="mt-2 sm:mt-3 truncate text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">
             ₹{metrics.totalCollected.toLocaleString("en-IN")}
           </div>
-          <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+          <p className="mt-1 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400 font-medium">
             कुल एकत्रित सहयोग राशि
           </p>
         </div>
 
         {/* Total Donors / Transactions */}
-        <div className="rounded-xl border border-blue-100 bg-gradient-to-br from-blue-500/10 via-blue-500/5 to-transparent p-5 shadow-xs dark:border-blue-900/30">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+        <div className="rounded-xl border border-blue-100 bg-gradient-to-br from-blue-500/10 via-blue-500/5 to-transparent p-3.5 sm:p-5 shadow-xs dark:border-blue-900/30">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
               Total Donors
             </span>
-            <div className="rounded-lg bg-blue-600 p-2 text-white">
-              <Users className="h-4 w-4" />
+            <div className="shrink-0 rounded-lg bg-blue-600 p-1.5 sm:p-2 text-white">
+              <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+          <div className="mt-2 sm:mt-3 truncate text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">
             {metrics.count}
           </div>
-          <p className="mt-1 text-xs text-blue-700 dark:text-blue-400 font-medium">
+          <p className="mt-1 text-[11px] sm:text-xs text-blue-700 dark:text-blue-400 font-medium">
             कुल दानकर्ता / रसीद संख्या
           </p>
         </div>
 
         {/* Average Contribution */}
-        <div className="rounded-xl border border-purple-100 bg-gradient-to-br from-purple-500/10 via-purple-500/5 to-transparent p-5 shadow-xs dark:border-purple-900/30">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-purple-800 dark:text-purple-300">
+        <div className="rounded-xl border border-purple-100 bg-gradient-to-br from-purple-500/10 via-purple-500/5 to-transparent p-3.5 sm:p-5 shadow-xs dark:border-purple-900/30">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-purple-800 dark:text-purple-300">
               Average Donation
             </span>
-            <div className="rounded-lg bg-purple-600 p-2 text-white">
-              <TrendingUp className="h-4 w-4" />
+            <div className="shrink-0 rounded-lg bg-purple-600 p-1.5 sm:p-2 text-white">
+              <TrendingUp className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+          <div className="mt-2 sm:mt-3 truncate text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">
             ₹{metrics.avg.toLocaleString("en-IN")}
           </div>
-          <p className="mt-1 text-xs text-purple-700 dark:text-purple-400 font-medium">
+          <p className="mt-1 text-[11px] sm:text-xs text-purple-700 dark:text-purple-400 font-medium">
             औसत प्रति दान राशि
           </p>
         </div>
 
         {/* Top Single Contribution */}
-        <div className="rounded-xl border border-amber-100 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent p-5 shadow-xs dark:border-amber-900/30">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+        <div className="rounded-xl border border-amber-100 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent p-3.5 sm:p-5 shadow-xs dark:border-amber-900/30">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
               Top Contribution
             </span>
-            <div className="rounded-lg bg-amber-600 p-2 text-white">
-              <Heart className="h-4 w-4" />
+            <div className="shrink-0 rounded-lg bg-amber-600 p-1.5 sm:p-2 text-white">
+              <Heart className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+          <div className="mt-2 sm:mt-3 truncate text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">
             ₹{metrics.highest.toLocaleString("en-IN")}
           </div>
-          <p className="mt-1 text-xs text-amber-700 dark:text-amber-400 font-medium">
+          <p className="mt-1 text-[11px] sm:text-xs text-amber-700 dark:text-amber-400 font-medium">
             उच्चतम एकल सहयोग
           </p>
         </div>
       </div>
 
       {/* Filter & Search Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+        <div className="relative w-full min-w-0 flex-1 sm:max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-black/70" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by Member, Group, Transaction ID, Phone..."
-            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs text-slate-900 shadow-xs focus:border-emerald-500 focus:outline-hidden focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs text-black placeholder:text-neutral-500 shadow-xs focus:border-emerald-500 focus:outline-hidden focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
           {/* Group Filter */}
-          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
-            <Building className="h-4 w-4 text-slate-400" />
+          <div className="flex w-full min-w-0 items-center gap-1.5 text-xs text-black sm:w-auto dark:text-slate-400">
+            <Building className="h-4 w-4 shrink-0 text-black/70 dark:text-slate-400" />
             <select
               value={selectedGroup}
               onChange={(e) => setSelectedGroup(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-xs focus:border-emerald-500 focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-black shadow-xs focus:border-emerald-500 focus:outline-hidden sm:w-auto sm:max-w-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Groups ({groups.length})</option>
               {groups.map((g) => (
@@ -268,12 +268,12 @@ export default function ContributionsPage() {
           </div>
 
           {/* Payment Method Filter */}
-          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
-            <Wallet className="h-4 w-4 text-slate-400" />
+          <div className="flex w-full min-w-0 items-center gap-1.5 text-xs text-black sm:w-auto dark:text-slate-400">
+            <Wallet className="h-4 w-4 shrink-0 text-black/70 dark:text-slate-400" />
             <select
               value={selectedMethod}
               onChange={(e) => setSelectedMethod(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-xs focus:border-emerald-500 focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-black shadow-xs focus:border-emerald-500 focus:outline-hidden sm:w-auto dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Modes</option>
               <option value="ONLINE">Online / UPI</option>
@@ -290,7 +290,7 @@ export default function ContributionsPage() {
                 setSelectedGroup("all")
                 setSelectedMethod("all")
               }}
-              className="text-xs font-semibold text-rose-600 hover:text-rose-700 underline dark:text-rose-400"
+              className="self-start text-xs font-semibold text-rose-600 hover:text-rose-700 underline sm:self-auto dark:text-rose-400"
             >
               Clear Filters
             </button>
@@ -303,7 +303,7 @@ export default function ContributionsPage() {
         ref={printTableRef}
         className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="border-b border-slate-200 px-5 py-3.5 flex items-center justify-between bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/40">
+        <div className="border-b border-slate-200 px-3.5 py-3 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-1.5 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/40">
           <div className="flex items-center gap-2">
             <Receipt className="h-4 w-4 text-emerald-600" />
             <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200">

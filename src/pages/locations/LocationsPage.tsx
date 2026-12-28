@@ -73,7 +73,7 @@ export default function LocationsPage() {
     { id: "status", header: "Status", cell: (c) => <StatusBadge status={c.status} /> },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (c) => (

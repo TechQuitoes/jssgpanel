@@ -163,7 +163,7 @@ export default function EventsPage() {
     },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (e) => (
@@ -198,7 +198,7 @@ export default function EventsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
         <SummaryMini
           icon={<CalendarDays className="size-4" />}
           label="Total events"

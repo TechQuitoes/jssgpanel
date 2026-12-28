@@ -45,6 +45,7 @@ const GroupPayPage = lazyWithRetry(() => import("@/pages/payments/GroupPayPage")
 const PaymentReportsPage = lazyWithRetry(() => import("@/pages/payment-reports/PaymentReportsPage"))
 const ContributionsPage = lazyWithRetry(() => import("@/pages/contributions/ContributionsPage"))
 const CelebrationsPage = lazyWithRetry(() => import("@/pages/celebrations/CelebrationsPage"))
+const AccountSettingsPage = lazyWithRetry(() => import("@/pages/account/AccountSettingsPage"))
 
 /** Panel pages, keyed by their path below /admin. */
 const ADMIN_PAGES: Record<string, React.ComponentType> = {
@@ -70,6 +71,7 @@ const ADMIN_PAGES: Record<string, React.ComponentType> = {
   "payment-reports": PaymentReportsPage,
   contributions: ContributionsPage,
   celebrations: CelebrationsPage,
+  "account-settings": AccountSettingsPage,
 }
 
 function PageFallback() {

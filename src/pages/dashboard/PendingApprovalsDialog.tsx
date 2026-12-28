@@ -217,12 +217,12 @@ export function PendingApprovalsDialog({
 
           {/* Search bar */}
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#8C7A6B]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-black/70" />
             <Input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={`Search pending ${entityLabel.toLowerCase()}s by name or mobile...`}
-              className="h-9 pl-8 text-xs border-[#E8DFD1] bg-[#FAF8F5] focus-visible:ring-[#8C6D46]"
+              className="h-9 border-[#C5A059]/70 bg-white pl-8 text-xs text-black shadow-2xs placeholder:text-neutral-500 focus-visible:border-[#3D2B1F] focus-visible:ring-[#C5A059]/30"
             />
           </div>
 

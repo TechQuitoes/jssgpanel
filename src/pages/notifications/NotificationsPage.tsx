@@ -117,7 +117,7 @@ export default function NotificationsPage() {
     { id: "status", header: "Status", cell: (n) => <StatusBadge status={n.status} /> },
     {
       id: "actions",
-      header: "",
+      header: "Action",
       headClassName: "text-right",
       className: "text-right",
       cell: (n) => (

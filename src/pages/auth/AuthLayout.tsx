@@ -34,7 +34,7 @@ function HeroBrandContent({ variant }: HeroBrandContentProps) {
             : "font-serif-display text-xl sm:text-2xl font-bold tracking-tight text-[#1C0511] [text-shadow:0_1px_6px_rgba(255,255,255,0.95)]"
         }
       >
-        JSSG Jain Community
+        ABJSSGF
       </h1>
       <p
         className={
@@ -136,7 +136,7 @@ export default function AuthLayout() {
       <div className="w-full lg:hidden relative shrink-0 overflow-hidden bg-[#FAF8F5] border-b border-[#E8DFD1]/80">
         <img
           src="/background_temple_image.png"
-          alt="JSSG Jain Community"
+          alt="ABJSSGF"
           className="absolute inset-0 size-full object-cover object-[28%_center] select-none"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#FAF8F5]/15 via-[#FAF8F5]/25 to-[#FAF8F5]/50 pointer-events-none" />
