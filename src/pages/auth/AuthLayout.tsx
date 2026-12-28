@@ -13,15 +13,15 @@ function HeroBrandContent({ variant }: HeroBrandContentProps) {
 
   return (
     <>
-      {/* Ahimsa Hand Icon */}
+      {/* Federation Logo */}
       <div className={isDesktop ? "flex justify-center mb-3" : "flex justify-center mb-1.5"}>
         <img
-          src="/hand_icon.png"
-          alt="Ahimsa Hand Symbol"
+          src="/fedration_logo.png"
+          alt="ABJSSGF Federation Logo"
           className={
             isDesktop
-              ? "h-16 xl:h-20 w-auto object-contain drop-shadow-sm select-none"
-              : "h-10 sm:h-12 w-auto object-contain drop-shadow-sm select-none"
+              ? "h-36 xl:h-40 w-auto object-contain drop-shadow-sm select-none"
+              : "h-20 sm:h-24 w-auto object-contain drop-shadow-sm select-none"
           }
         />
       </div>
