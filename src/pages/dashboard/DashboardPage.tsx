@@ -339,7 +339,7 @@ export default function DashboardPage() {
                     }`}
                   >
                     <span className="font-serif-display tracking-tight">
-                      Pending Guest Approvals
+                      Guest Approvals
                     </span>
                     {pendingCount !== null && pendingCount > 0 && (
                       <span
@@ -366,7 +366,7 @@ export default function DashboardPage() {
                     }`}
                   >
                     <span className="font-serif-display tracking-tight">
-                      Pending Member Approvals
+                      Member Approvals
                     </span>
                     {pendingMemberCount !== null && pendingMemberCount > 0 && (
                       <span

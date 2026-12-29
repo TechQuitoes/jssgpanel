@@ -1,4 +1,4 @@
-import { Link, Outlet } from "react-router-dom"
+import { Link, Outlet, useLocation } from "react-router-dom"
 import { LotusIcon } from "@/components/LotusIcon"
 import { ShieldCheck, Lock } from "lucide-react"
 import { COMPANY_CONFIG } from "@/config/company"
@@ -98,6 +98,9 @@ function HeroBrandContent({ variant }: HeroBrandContentProps) {
 }
 
 export default function AuthLayout() {
+  const { pathname } = useLocation()
+  const isLoginPage = pathname === "/login"
+
   return (
     <div className="relative min-h-screen lg:h-screen w-full bg-[#FAF8F5] text-[#2B1E16] lg:overflow-hidden flex flex-col lg:flex-row">
       {/* =========================================================================
@@ -177,8 +180,18 @@ export default function AuthLayout() {
 
         {/* Bottom compliance footer (accessible without login) */}
         <footer className="relative z-10 w-full pt-4 mt-auto border-t border-[#E8DFD1]/80 shrink-0">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 text-[11px] text-[#6E553F]">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1">
+          <div
+            className={`flex flex-col items-center gap-2.5 text-[11px] text-[#6E553F] ${
+              isLoginPage
+                ? "md:flex-row justify-center md:justify-between"
+                : "sm:flex-row justify-between"
+            }`}
+          >
+            <div
+              className={`${
+                isLoginPage ? "hidden md:flex" : "flex"
+              } flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1`}
+            >
               <Link
                 to="/privacy-policy"
                 className="hover:text-[#2B1E16] hover:underline font-medium transition-colors"
