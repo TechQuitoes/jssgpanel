@@ -90,13 +90,18 @@ export async function getGroupOptions(): Promise<GroupOption[]> {
     .filter((group) => group.id && group.name)
 }
 
+function invalidateGroupRelatedCaches(): void {
+  memoryCache.invalidate("payments")
+  memoryCache.invalidate("dashboard")
+}
+
 export async function createGroup(input: GroupInput): Promise<GroupRecord> {
   const payload = await apiRequest<ApiEnvelope<GroupRecord>>(BASE, {
     method: "POST",
     auth: true,
     body: input,
   })
-  memoryCache.invalidate("payments")
+  invalidateGroupRelatedCaches()
   return unwrapItem<GroupRecord>(payload)
 }
 
@@ -106,14 +111,14 @@ export async function updateGroup(id: string, input: Partial<GroupInput>): Promi
     auth: true,
     body: input,
   })
-  memoryCache.invalidate("payments")
+  invalidateGroupRelatedCaches()
   return unwrapItem<GroupRecord>(payload)
 }
 
 export async function removeGroup(id: string, force = true): Promise<void> {
   const query = force ? "?force=true" : ""
   await apiRequest(`${BASE}/${id}${query}`, { method: "DELETE", auth: true })
-  memoryCache.invalidate("payments")
+  invalidateGroupRelatedCaches()
 }
 
 interface MediaRecord {

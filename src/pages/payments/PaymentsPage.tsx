@@ -142,7 +142,7 @@ export default function PaymentsPage() {
           <GroupStatusTab key={`status-${refreshKey}`} onLedgerUpdated={summary.reload} />
         </TabsContent>
         <TabsContent value="reports" className="pt-2">
-          <GroupReportsTab key={`reports-${refreshKey}`} />
+          <GroupReportsTab key={`reports-${refreshKey}`} onLedgerUpdated={summary.reload} />
         </TabsContent>
         <TabsContent value="receipts" className="pt-2">
           <AnnualFeeReceiptsTab key={`receipts-${refreshKey}`} />
@@ -364,7 +364,7 @@ function GroupStatusTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
   )
 }
 
-function GroupReportsTab() {
+function GroupReportsTab({ onLedgerUpdated }: { onLedgerUpdated: () => void }) {
   const navigate = useNavigate()
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("ALL")
@@ -725,6 +725,7 @@ function GroupReportsTab() {
                   memoryCache.invalidate("payments")
                   memoryCache.invalidate("groups")
                   groupsData.reload()
+                  onLedgerUpdated()
                 }}
                 disabled={groupsData.loading}
                 title="Refresh report data"

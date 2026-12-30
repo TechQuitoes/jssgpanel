@@ -8,6 +8,7 @@ import type {
   GroupPaymentDetail,
   GroupPaymentLinkResponse,
   GroupPaymentOrderCreateResponse,
+  GroupRecord,
   PaymentListParams,
   PaymentListResult,
   PaymentRecord,
@@ -29,16 +30,54 @@ export function getReceiptDownloadUrl(paymentId: string, inline = false): string
   return inline ? `${base}?inline=true` : base
 }
 
-/** Global payment summary totals from `GET /api/v1/payments/summary`. */
+/** Sum expected, collected, and outstanding totals across a list of group obligations. */
+export function summarizeObligations(obligations: GroupObligationRecord[]): {
+  total_expected: number
+  total_collected: number
+  total_outstanding: number
+} {
+  return obligations.reduce(
+    (acc, o) => {
+      acc.total_expected += Number(o.expected_amount) || 0
+      acc.total_collected += Number(o.collected_amount) || 0
+      acc.total_outstanding += Number(o.pending_amount) || 0
+      return acc
+    },
+    { total_expected: 0, total_collected: 0, total_outstanding: 0 }
+  )
+}
+
+/** Global payment summary totals from `GET /api/v1/payments/summary`, reconciled to active groups. */
 export async function getPaymentDashboardSummary(billingPeriod?: string): Promise<PaymentSummaryData> {
   const query = new URLSearchParams()
   if (billingPeriod) query.set("billing_period", billingPeriod)
   const qStr = query.toString() ? `?${query.toString()}` : ""
 
-  const payload = await apiRequest<ApiEnvelope<PaymentSummaryData>>(`${BASE}/summary${qStr}`, {
-    auth: true,
-  })
-  return unwrapItem<PaymentSummaryData>(payload)
+  const [summaryRes, obligationsRes] = await Promise.allSettled([
+    apiRequest<ApiEnvelope<PaymentSummaryData>>(`${BASE}/summary${qStr}`, {
+      auth: true,
+    }),
+    listGroupObligations({ billingPeriod, pageSize: 100, fetchAll: true }),
+  ])
+
+  const summary =
+    summaryRes.status === "fulfilled" ? unwrapItem<PaymentSummaryData>(summaryRes.value) : null
+  const activeTotals =
+    obligationsRes.status === "fulfilled"
+      ? summarizeObligations(obligationsRes.value.obligations)
+      : null
+
+  if (!summary && !activeTotals) {
+    if (summaryRes.status === "rejected") throw summaryRes.reason
+    throw new Error("Could not load payment summary.")
+  }
+
+  return {
+    total_expected: activeTotals?.total_expected ?? summary?.total_expected ?? 0,
+    total_collected: activeTotals?.total_collected ?? summary?.total_collected ?? 0,
+    total_outstanding: activeTotals?.total_outstanding ?? summary?.total_outstanding ?? 0,
+    total_transactions: summary?.total_transactions ?? 0,
+  }
 }
 
 function normalizeObligation(raw: any): GroupObligationRecord {
@@ -76,7 +115,16 @@ function isNotDeletedRecord(record: any): boolean {
   return status !== "DELETED" && !record?.is_deleted && !record?.deleted_at
 }
 
-/** Group-wise payment obligations from `GET /api/v1/payments/groups`. */
+function isActiveGroupRecord(group: GroupRecord): boolean {
+  if (!isNotDeletedRecord(group)) return false
+  if (group.is_active === false) return false
+  if (typeof group.status === "string" && group.status.trim() !== "") {
+    return group.status.toUpperCase() === "ACTIVE"
+  }
+  return Boolean(group.is_active)
+}
+
+/** Group-wise payment obligations from `GET /api/v1/payments/groups` (active groups only). */
 export async function listGroupObligations(
   params: GroupObligationListParams = {}
 ): Promise<GroupObligationListResult> {
@@ -123,10 +171,10 @@ export async function listGroupObligations(
 
   let obligations = rawList.map(normalizeObligation).filter(isNotDeletedRecord)
 
-  // Exclude obligations belonging to groups that have been deleted from `/groups`
+  // Exclude obligations belonging to inactive or deleted groups from `/groups`
   if (activeGroups !== null) {
     const activeGroupIds = new Set(
-      activeGroups.filter(isNotDeletedRecord).map((g) => g.id)
+      activeGroups.filter(isActiveGroupRecord).map((g) => g.id)
     )
     obligations = obligations.filter((o) => activeGroupIds.has(o.group_id))
   }
